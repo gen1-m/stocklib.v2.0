@@ -48,7 +48,7 @@ function Metric({
 
   return (
     <div
-      className={`group relative overflow-visible rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5 hover:border-border ${toneClass}`}
+      className={`group relative z-0 overflow-visible rounded-2xl border p-4 transition-colors duration-200 hover:z-30 hover:border-border focus-within:z-30 ${toneClass}`}
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
@@ -57,7 +57,7 @@ function Metric({
 
         <button
           type="button"
-          className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-border/80 text-[10px] text-muted transition hover:border-primary/40 hover:text-foreground"
+          className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-border/80 text-[10px] text-muted transition hover:border-primary/40 hover:text-foreground focus:border-primary/40 focus:text-foreground"
           aria-label={`More information about ${label}`}
         >
           i
@@ -78,7 +78,7 @@ function Metric({
         </div>
       </div>
 
-      <div className="pointer-events-none absolute left-0 top-full z-20 mt-2 hidden w-64 rounded-xl border border-border bg-surface-2 p-3 text-xs leading-5 text-foreground shadow-2xl group-hover:block group-focus-within:block">
+      <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-64 rounded-xl border border-border bg-surface-2 p-3 text-xs leading-5 text-foreground shadow-2xl group-hover:block group-focus-within:block">
         {description}
       </div>
     </div>
@@ -268,7 +268,6 @@ export default async function AssetDetailPage({ params }: PageProps) {
       </section>
       <p>{symbol}</p>
       <HistoricalPriceChart symbol={symbol} />
-
 
       <section className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
         <div className="rounded-3xl border border-border bg-surface p-6">
