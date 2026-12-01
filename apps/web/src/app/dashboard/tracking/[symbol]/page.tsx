@@ -48,7 +48,7 @@ function Metric({
 
   return (
     <div
-      className={`group relative z-0 overflow-visible rounded-2xl border p-4 transition-colors duration-200 hover:z-30 hover:border-border focus-within:z-30 ${toneClass}`}
+      className={`group relative z-0 overflow-visible rounded-2xl border p-4 transition duration-200 hover:z-30 hover:-translate-y-0.5 hover:border-border focus-within:z-30 focus-within:-translate-y-0.5 ${toneClass}`}
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
