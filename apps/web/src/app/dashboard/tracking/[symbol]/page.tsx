@@ -1,6 +1,7 @@
-import Link from 'next/link'
-import Image from 'next/image'
-import type { AssetDetailsResponse } from '../asset-types'
+import Link from "next/link";
+import Image from "next/image";
+import type { AssetDetailsResponse } from "../asset-types";
+import AssetPriceCharts from "./asset-price-charts";
 
 import {
   formatDate,
@@ -12,42 +13,43 @@ import {
   formatPrice,
   formatSignedPrice,
   getPercentChangeClass,
-} from '../ticker-utils'
+} from "../ticker-utils";
 
 type PageProps = {
   params: Promise<{
-    symbol: string
-  }>
-}
+    symbol: string;
+  }>;
+};
 
 type MetricProps = {
-  label: string
-  value: string
-  description: string
-  highlight?: boolean
-  tone?: 'default' | 'primary' | 'success' | 'danger' | 'warning'
-}
+  label: string;
+  value: string;
+  description: string;
+  highlight?: boolean;
+  tone?: "default" | "primary" | "success" | "danger" | "warning";
+};
 
 function Metric({
   label,
   value,
   description,
   highlight = false,
-  tone = 'default',
+  tone = "default",
 }: MetricProps) {
   const toneMap = {
-    default: 'border-border/70 bg-surface/80',
-    primary: 'border-primary/20 bg-primary/10 shadow-[0_0_0_1px_rgba(79,140,255,0.08)]',
-    success: 'border-green-500/20 bg-green-500/10',
-    danger: 'border-red-500/20 bg-red-500/10',
-    warning: 'border-amber-500/20 bg-amber-500/10',
-  }
+    default: "border-border/70 bg-surface/80",
+    primary:
+      "border-primary/20 bg-primary/10 shadow-[0_0_0_1px_rgba(79,140,255,0.08)]",
+    success: "border-green-500/20 bg-green-500/10",
+    danger: "border-red-500/20 bg-red-500/10",
+    warning: "border-amber-500/20 bg-amber-500/10",
+  };
 
-  const toneClass = highlight ? toneMap[tone] : toneMap.default
+  const toneClass = highlight ? toneMap[tone] : toneMap.default;
 
   return (
     <div
-      className={`group relative overflow-visible rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5 hover:border-border ${toneClass}`}
+      className={`group relative z-0 overflow-visible rounded-2xl border p-4 transition duration-200 hover:z-30 hover:-translate-y-0.5 hover:border-border focus-within:z-30 focus-within:-translate-y-0.5 ${toneClass}`}
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
@@ -56,7 +58,7 @@ function Metric({
 
         <button
           type="button"
-          className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-border/80 text-[10px] text-muted transition hover:border-primary/40 hover:text-foreground"
+          className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-border/80 text-[10px] text-muted transition hover:border-primary/40 hover:text-foreground focus:border-primary/40 focus:text-foreground"
           aria-label={`More information about ${label}`}
         >
           i
@@ -71,26 +73,20 @@ function Metric({
         <div className="h-1.5 w-12 rounded-full bg-white/6">
           <div
             className={`h-1.5 rounded-full ${
-              highlight ? 'w-9 bg-primary' : 'w-6 bg-white/15'
+              highlight ? "w-9 bg-primary" : "w-6 bg-white/15"
             }`}
           />
         </div>
       </div>
 
-      <div className="pointer-events-none absolute left-0 top-full z-20 mt-2 hidden w-64 rounded-xl border border-border bg-surface-2 p-3 text-xs leading-5 text-foreground shadow-2xl group-hover:block group-focus-within:block">
+      <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-64 rounded-xl border border-border bg-surface-2 p-3 text-xs leading-5 text-foreground shadow-2xl group-hover:block group-focus-within:block">
         {description}
       </div>
     </div>
-  )
+  );
 }
 
-function DetailRow({
-  label,
-  value,
-}: {
-  label: string
-  value: string
-}) {
+function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-4 border-b border-border/70 py-4 last:border-b-0">
       <span className="text-sm text-muted">{label}</span>
@@ -98,53 +94,69 @@ function DetailRow({
         {value}
       </span>
     </div>
-  )
+  );
 }
 
 async function getAssetDetails(symbol: string): Promise<AssetDetailsResponse> {
-  const realtimeBase = process.env.NEXT_PUBLIC_REALTIME_URL
+  const realtimeBase = process.env.NEXT_PUBLIC_REALTIME_URL;
 
   if (!realtimeBase) {
-    throw new Error('Missing NEXT_PUBLIC_REALTIME_URL')
+    throw new Error("Missing NEXT_PUBLIC_REALTIME_URL");
   }
 
-  const encoded = encodeURIComponent(symbol)
+  const encoded = encodeURIComponent(symbol);
 
-  const [quotesResult, profilesResult, newsResult, financialsResult, recommendationsResult] =
-    await Promise.allSettled([
-      fetch(`${realtimeBase}/quotes?symbols=${encoded}`, { next: { revalidate: 15 } }),
-      fetch(`${realtimeBase}/profiles?symbols=${encoded}`, { next: { revalidate: 86400 } }),
-      fetch(`${realtimeBase}/news?symbol=${encoded}`, { next: { revalidate: 120 } }),
-      fetch(`${realtimeBase}/financials?symbol=${encoded}`, { next: { revalidate: 21600 } }),
-      fetch(`${realtimeBase}/recommendations?symbol=${encoded}`, { next: { revalidate: 3600 } }),
-    ])
+  const [
+    quotesResult,
+    profilesResult,
+    newsResult,
+    financialsResult,
+    recommendationsResult,
+  ] = await Promise.allSettled([
+    fetch(`${realtimeBase}/quotes?symbols=${encoded}`, {
+      next: { revalidate: 15 },
+    }),
+    fetch(`${realtimeBase}/profiles?symbols=${encoded}`, {
+      next: { revalidate: 86400 },
+    }),
+    fetch(`${realtimeBase}/news?symbol=${encoded}`, {
+      next: { revalidate: 120 },
+    }),
+    fetch(`${realtimeBase}/financials?symbol=${encoded}`, {
+      next: { revalidate: 21600 },
+    }),
+    fetch(`${realtimeBase}/recommendations?symbol=${encoded}`, {
+      next: { revalidate: 3600 },
+    }),
+  ]);
 
   const quotesData =
-    quotesResult.status === 'fulfilled' && quotesResult.value.ok
+    quotesResult.status === "fulfilled" && quotesResult.value.ok
       ? await quotesResult.value.json()
-      : { quotes: [] }
+      : { quotes: [] };
 
   const profilesData =
-    profilesResult.status === 'fulfilled' && profilesResult.value.ok
+    profilesResult.status === "fulfilled" && profilesResult.value.ok
       ? await profilesResult.value.json()
-      : { profiles: [] }
+      : { profiles: [] };
 
   const newsData =
-    newsResult.status === 'fulfilled' && newsResult.value.ok
+    newsResult.status === "fulfilled" && newsResult.value.ok
       ? await newsResult.value.json()
-      : { news: [] }
+      : { news: [] };
 
   const financialsData =
-    financialsResult.status === 'fulfilled' && financialsResult.value.ok
+    financialsResult.status === "fulfilled" && financialsResult.value.ok
       ? await financialsResult.value.json()
-      : { basicFinancials: { metric: {} }, financialsReported: { data: [] } }
+      : { basicFinancials: { metric: {} }, financialsReported: { data: [] } };
 
   const recommendationsData =
-    recommendationsResult.status === 'fulfilled' && recommendationsResult.value.ok
+    recommendationsResult.status === "fulfilled" &&
+    recommendationsResult.value.ok
       ? await recommendationsResult.value.json()
-      : { recommendations: [] }
+      : { recommendations: [] };
 
-  const quote = quotesData.quotes?.[0]
+  const quote = quotesData.quotes?.[0];
 
   return {
     symbol,
@@ -163,24 +175,27 @@ async function getAssetDetails(symbol: string): Promise<AssetDetailsResponse> {
     basicFinancials: financialsData.basicFinancials ?? { metric: {} },
     financialsReported: financialsData.financialsReported ?? { data: [] },
     recommendations: recommendationsData.recommendations ?? [],
-  }
+  };
 }
 
 export default async function AssetDetailPage({ params }: PageProps) {
-  const { symbol } = await params
-  const decodedSymbol = decodeURIComponent(symbol).toUpperCase()
-  const asset = await getAssetDetails(decodedSymbol)
+  const { symbol } = await params;
+  const decodedSymbol = decodeURIComponent(symbol).toUpperCase();
+  const asset = await getAssetDetails(decodedSymbol);
 
-  const profile = asset.profile
-  const quote = asset.quote
-  const metrics = asset.basicFinancials?.metric ?? {}
-  const latestRecommendation = asset.recommendations?.[0]
-  const latestReport = asset.financialsReported?.data?.[0]
+  const profile = asset.profile;
+  const quote = asset.quote;
+  const metrics = asset.basicFinancials?.metric ?? {};
+  const latestRecommendation = asset.recommendations?.[0];
+  const latestReport = asset.financialsReported?.data?.[0];
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-        <Link href="/dashboard/tracking" className="transition hover:text-foreground">
+        <Link
+          href="/dashboard/tracking"
+          className="transition hover:text-foreground"
+        >
           Tracking
         </Link>
         <span>/</span>
@@ -202,7 +217,7 @@ export default async function AssetDetailPage({ params }: PageProps) {
             <p className="mt-2 text-sm text-muted">
               {[profile.exchange, profile.currency, profile.finnhubIndustry]
                 .filter(Boolean)
-                .join(' · ') || 'No company profile metadata available.'}
+                .join(" · ") || "No company profile metadata available."}
             </p>
 
             <div className="mt-6 flex flex-wrap items-end gap-4">
@@ -217,12 +232,12 @@ export default async function AssetDetailPage({ params }: PageProps) {
 
               <div
                 className={`inline-flex min-h-11 items-center rounded-full border border-border bg-surface-2 px-4 py-2 text-sm font-semibold ${getPercentChangeClass(
-                  quote.dp
+                  quote.dp,
                 )}`}
               >
                 {quote.d !== undefined && quote.d !== null
                   ? `${formatSignedPrice(quote.d)} · ${formatPercentChange(quote.dp)}`
-                  : 'No intraday change available'}
+                  : "No intraday change available"}
               </div>
             </div>
 
@@ -265,10 +280,19 @@ export default async function AssetDetailPage({ params }: PageProps) {
           ) : null}
         </div>
       </section>
+      <AssetPriceCharts
+        symbol={decodedSymbol}
+        currency={profile.currency}
+        previousClose={quote.pc}
+        dayHigh={quote.h}
+        dayLow={quote.l}
+      />
 
       <section className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
         <div className="rounded-3xl border border-border bg-surface p-6">
-          <h2 className="text-xl font-semibold tracking-tight">Basic financials</h2>
+          <h2 className="text-xl font-semibold tracking-tight">
+            Basic financials
+          </h2>
           <p className="mt-1 text-sm text-muted">
             Core valuation and range metrics.
           </p>
@@ -277,8 +301,10 @@ export default async function AssetDetailPage({ params }: PageProps) {
             <Metric
               label="52 week high"
               value={formatPrice(
-                typeof metrics['52WeekHigh'] === 'number' ? metrics['52WeekHigh'] : null,
-                profile.currency
+                typeof metrics["52WeekHigh"] === "number"
+                  ? metrics["52WeekHigh"]
+                  : null,
+                profile.currency,
               )}
               description="Highest traded price over the last 52 weeks."
               highlight
@@ -287,26 +313,28 @@ export default async function AssetDetailPage({ params }: PageProps) {
             <Metric
               label="52 week low"
               value={formatPrice(
-                typeof metrics['52WeekLow'] === 'number' ? metrics['52WeekLow'] : null,
-                profile.currency
+                typeof metrics["52WeekLow"] === "number"
+                  ? metrics["52WeekLow"]
+                  : null,
+                profile.currency,
               )}
               description="Lowest traded price over the last 52 weeks."
             />
             <Metric
               label="P/E ratio"
               value={formatNumber(
-                typeof metrics['peNormalizedAnnual'] === 'number'
-                  ? metrics['peNormalizedAnnual']
-                  : null
+                typeof metrics["peNormalizedAnnual"] === "number"
+                  ? metrics["peNormalizedAnnual"]
+                  : null,
               )}
               description="Price-to-earnings ratio comparing share price to annual earnings per share."
             />
             <Metric
               label="Dividend yield"
               value={formatPercent(
-                typeof metrics['dividendYieldIndicatedAnnual'] === 'number'
-                  ? metrics['dividendYieldIndicatedAnnual']
-                  : null
+                typeof metrics["dividendYieldIndicatedAnnual"] === "number"
+                  ? metrics["dividendYieldIndicatedAnnual"]
+                  : null,
               )}
               description="Annual dividend per share divided by the current share price."
               highlight
@@ -327,7 +355,7 @@ export default async function AssetDetailPage({ params }: PageProps) {
               value={formatMarketCap(profile.marketCapitalization)}
             />
             <DetailRow label="IPO date" value={formatDate(profile.ipo)} />
-            <DetailRow label="Country" value={profile.country ?? '—'} />
+            <DetailRow label="Country" value={profile.country ?? "—"} />
             <DetailRow
               label="Latest quote time"
               value={formatDateTimeFromUnix(quote.t)}
@@ -349,7 +377,9 @@ export default async function AssetDetailPage({ params }: PageProps) {
 
       <section className="grid gap-6 xl:grid-cols-2">
         <div className="rounded-3xl border border-border bg-surface p-6">
-          <h2 className="text-xl font-semibold tracking-tight">Recommendation trends</h2>
+          <h2 className="text-xl font-semibold tracking-tight">
+            Recommendation trends
+          </h2>
           <p className="mt-1 text-sm text-muted">
             Latest analyst sentiment snapshot.
           </p>
@@ -393,7 +423,7 @@ export default async function AssetDetailPage({ params }: PageProps) {
               />
               <Metric
                 label="Period"
-                value={latestRecommendation.period ?? '—'}
+                value={latestRecommendation.period ?? "—"}
                 description="Reporting period associated with the recommendation summary."
               />
             </div>
@@ -405,7 +435,9 @@ export default async function AssetDetailPage({ params }: PageProps) {
         </div>
 
         <div className="rounded-3xl border border-border bg-surface p-6">
-          <h2 className="text-xl font-semibold tracking-tight">Financials as reported</h2>
+          <h2 className="text-xl font-semibold tracking-tight">
+            Financials as reported
+          </h2>
           <p className="mt-1 text-sm text-muted">
             Latest reported filing metadata.
           </p>
@@ -414,7 +446,7 @@ export default async function AssetDetailPage({ params }: PageProps) {
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <Metric
                 label="Form"
-                value={latestReport.form ?? '—'}
+                value={latestReport.form ?? "—"}
                 description="Filing form type reported by the company."
               />
               <Metric
@@ -446,7 +478,9 @@ export default async function AssetDetailPage({ params }: PageProps) {
       <section className="rounded-3xl border border-border bg-surface p-6">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight">Company news</h2>
+            <h2 className="text-xl font-semibold tracking-tight">
+              Company news
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Recent headlines related to {profile.name ?? asset.symbol}.
             </p>
@@ -464,17 +498,17 @@ export default async function AssetDetailPage({ params }: PageProps) {
                 className="rounded-2xl border border-border bg-surface-2 p-4 transition hover:border-primary/30 hover:bg-primary/4"
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span>{item.source ?? 'Unknown source'}</span>
+                  <span>{item.source ?? "Unknown source"}</span>
                   <span>·</span>
                   <span>{formatDateTimeFromUnix(item.datetime)}</span>
                 </div>
 
                 <h3 className="mt-2 text-base font-semibold tracking-tight text-foreground">
-                  {item.headline ?? 'Untitled article'}
+                  {item.headline ?? "Untitled article"}
                 </h3>
 
                 <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted">
-                  {item.summary ?? 'No summary available.'}
+                  {item.summary ?? "No summary available."}
                 </p>
               </a>
             ))}
@@ -486,5 +520,5 @@ export default async function AssetDetailPage({ params }: PageProps) {
         )}
       </section>
     </div>
-  )
+  );
 }

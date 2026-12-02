@@ -1,18 +1,19 @@
 import type { Metadata } from "next";
-import { Cabin, Fira_Sans} from "next/font/google";
+import { Cabin, Fira_Sans } from "next/font/google";
 import "./globals.css";
 
 const cabin = Cabin({
   subsets: ["latin"],
   variable: "--app-font-cabin",
-  weight: ["400", "500", "600", "700"],
+  weight: ["500", "600", "700"],
   display: "swap",
+  preload: false,
 });
 
 const firaSans = Fira_Sans({
   subsets: ["latin"],
   variable: "--app-font-fira-sans",
-  weight: ["100", "200", "300", "400", "500", "600", "700", "800", "900"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
