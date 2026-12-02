@@ -13,124 +13,27 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from 'lightweight-charts'
+import {
+  AreaChartIcon,
+  CandlestickChartIcon,
+  createCurrencyFormatter,
+  dateFormatter,
+  deduplicateAndSortCandles,
+  volumeFormatter,
+  type CandleLookup,
+  type ChartMode,
+  type HistoricalCandle,
+  type HistoricalResponse,
+} from './chart-utils'
 
-type Range = '1M' | '6M' | '1Y' | '5Y' | 'MAX'
-type ChartMode = 'area' | 'candles'
-
-type HistoricalCandle = {
-  timestamp: number
-  open: number
-  high: number
-  low: number
-  close: number
-  volume: number | null
-}
-
-type CandleLookup = Map<number, HistoricalCandle>
-
-type HistoricalResponse = {
-  symbol: string
-  range: string
-  interval: string
-  data: HistoricalCandle[]
-}
+type HistoricalRange = '1M' | '6M' | '1Y' | '5Y' | 'MAX'
 
 type Props = {
   symbol: string
   currency?: string | null
 }
 
-const RANGES: Range[] = ['1M', '6M', '1Y', '5Y', 'MAX']
-
-function createCurrencyFormatter(currency?: string | null) {
-  const code = currency && currency.trim().length === 3 ? currency.toUpperCase() : 'USD'
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: code,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })
-  } catch {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })
-  }
-}
-
-const volumeFormatter = new Intl.NumberFormat('en-US', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-})
-
-const dateFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
-
-function AreaChartIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      className="h-4 w-4"
-      aria-hidden="true"
-    >
-      <path
-        d="M2 11.5L5.5 7.5L8.5 9.5L14 4V13H2V11.5Z"
-        fill="currentColor"
-        fillOpacity="0.22"
-      />
-      <path
-        d="M2 11.5L5.5 7.5L8.5 9.5L14 4"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function CandlestickChartIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      className="h-4 w-4"
-      aria-hidden="true"
-    >
-      <path
-        d="M5 2.5V4.5M5 10.5V13.5M11 3.5V6M11 11.5V13.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-      <rect
-        x="3.5"
-        y="4.5"
-        width="3"
-        height="6"
-        rx="0.75"
-        fill="currentColor"
-      />
-      <rect
-        x="9.5"
-        y="6"
-        width="3"
-        height="5.5"
-        rx="0.75"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-    </svg>
-  )
-}
+const RANGES: HistoricalRange[] = ['1M', '6M', '1Y', '5Y', 'MAX']
 
 export default function HistoricalPriceChart({ symbol, currency }: Props) {
   const chartContainerRef = useRef<HTMLDivElement>(null)
@@ -140,7 +43,7 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
   const candleLookupRef = useRef<CandleLookup>(new Map())
 
-  const [range, setRange] = useState<Range>('1Y')
+  const [range, setRange] = useState<HistoricalRange>('1Y')
   const [chartMode, setChartMode] = useState<ChartMode>('area')
   const [candles, setCandles] = useState<HistoricalCandle[]>([])
   const [hoveredCandle, setHoveredCandle] = useState<HistoricalCandle | null>(null)
@@ -185,7 +88,6 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
     }
   }, [hoveredCandle])
 
-  // Initialize chart instance once
   useEffect(() => {
     const container = chartContainerRef.current
     if (!container) return
@@ -195,26 +97,17 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
       width: container.clientWidth,
       layout: {
         textColor: '#8fa3bf',
-        background: {
-          type: ColorType.Solid,
-          color: 'transparent',
-        },
+        background: { type: ColorType.Solid, color: 'transparent' },
         fontFamily: 'inherit',
       },
       grid: {
         vertLines: { visible: false },
-        horzLines: {
-          color: 'rgba(34, 49, 77, 0.55)',
-          style: LineStyle.Dotted,
-        },
+        horzLines: { color: 'rgba(34, 49, 77, 0.55)', style: LineStyle.Dotted },
       },
       rightPriceScale: {
         borderVisible: false,
         autoScale: true,
-        scaleMargins: {
-          top: 0.18,
-          bottom: 0.22,
-        },
+        scaleMargins: { top: 0.18, bottom: 0.22 },
       },
       timeScale: {
         borderVisible: false,
@@ -239,9 +132,7 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
           labelBackgroundColor: '#131e33',
         },
       },
-      handleScroll: {
-        vertTouchDrag: false,
-      },
+      handleScroll: { vertTouchDrag: false },
     })
 
     const areaSeries = chart.addSeries(AreaSeries, {
@@ -249,11 +140,7 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
       lineColor: '#22c55e',
       topColor: 'rgba(34, 197, 94, 0.24)',
       bottomColor: 'rgba(34, 197, 94, 0.0)',
-      priceFormat: {
-        type: 'price',
-        precision: 2,
-        minMove: 0.01,
-      },
+      priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
       priceLineVisible: true,
       lastValueVisible: true,
     })
@@ -266,11 +153,7 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
       wickUpColor: '#22c55e',
       wickDownColor: '#ef4444',
       visible: false,
-      priceFormat: {
-        type: 'price',
-        precision: 2,
-        minMove: 0.01,
-      },
+      priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
     })
 
     const volumeSeries = chart.addSeries(HistogramSeries, {
@@ -281,10 +164,7 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
     })
 
     chart.priceScale('volume').applyOptions({
-      scaleMargins: {
-        top: 0.82,
-        bottom: 0,
-      },
+      scaleMargins: { top: 0.82, bottom: 0 },
     })
 
     chart.subscribeCrosshairMove((param) => {
@@ -292,8 +172,7 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
         setHoveredCandle(null)
         return
       }
-      const match = candleLookupRef.current.get(param.time) ?? null
-      setHoveredCandle(match)
+      setHoveredCandle(candleLookupRef.current.get(param.time) ?? null)
     })
 
     chartRef.current = chart
@@ -304,9 +183,7 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (!entry || !chartRef.current) return
-      chartRef.current.applyOptions({
-        width: Math.floor(entry.contentRect.width),
-      })
+      chartRef.current.applyOptions({ width: Math.floor(entry.contentRect.width) })
     })
 
     resizeObserver.observe(container)
@@ -321,7 +198,6 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
     }
   }, [])
 
-  // Update currency formatter without recreating chart
   useEffect(() => {
     chartRef.current?.applyOptions({
       localization: {
@@ -330,13 +206,11 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
     })
   }, [priceFormatter])
 
-  // Toggle Area vs Candlestick visibility
   useEffect(() => {
     areaSeriesRef.current?.applyOptions({ visible: chartMode === 'area' })
     candleSeriesRef.current?.applyOptions({ visible: chartMode === 'candles' })
   }, [chartMode])
 
-  // Fetch historical data with deduplication & race-condition cancellation
   useEffect(() => {
     const controller = new AbortController()
 
@@ -347,31 +221,17 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
 
       try {
         const baseUrl = process.env.NEXT_PUBLIC_REALTIME_URL
-        if (!baseUrl) {
-          throw new Error('Missing NEXT_PUBLIC_REALTIME_URL')
-        }
+        if (!baseUrl) throw new Error('Missing NEXT_PUBLIC_REALTIME_URL')
 
         const response = await fetch(
           `${baseUrl}/historical?symbol=${encodeURIComponent(symbol)}&range=${range}`,
           { signal: controller.signal }
         )
 
-        if (!response.ok) {
-          throw new Error('Unable to load historical price data.')
-        }
+        if (!response.ok) throw new Error('Unable to load historical price data.')
 
         const result: HistoricalResponse = await response.json()
-
-        const deduplicatedMap = new Map<number, HistoricalCandle>()
-        for (const item of result.data ?? []) {
-          if (Number.isFinite(item.timestamp)) {
-            deduplicatedMap.set(item.timestamp, item)
-          }
-        }
-
-        const sorted = Array.from(deduplicatedMap.values()).sort(
-          (a, b) => a.timestamp - b.timestamp
-        )
+        const sorted = deduplicateAndSortCandles(result.data ?? [])
 
         setCandles(sorted)
 
@@ -422,32 +282,25 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
           }))
         )
 
-        chartRef.current?.priceScale('right').applyOptions({
-          autoScale: true,
-        })
+        chartRef.current?.priceScale('right').applyOptions({ autoScale: true })
         chartRef.current?.timeScale().fitContent()
       } catch (err) {
         if ((err as Error).name === 'AbortError') return
         setError(err instanceof Error ? err.message : 'Failed to load chart data.')
       } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false)
-        }
+        if (!controller.signal.aborted) setLoading(false)
       }
     }
 
     fetchHistoricalData()
-
     return () => controller.abort()
   }, [symbol, range])
 
   return (
-    <section className="rounded-3xl border border-border bg-surface p-6">
-      {/* Header: Period summary or hovered OHLCV */}
+    <div>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-semibold tracking-tight">Price history</h2>
             <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface-2 px-2.5 text-[11px] font-medium tabular-nums text-muted">
               {hoveredCandle
                 ? dateFormatter.format(new Date(hoveredCandle.timestamp * 1000))
@@ -455,7 +308,6 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
             </span>
           </div>
 
-          {/* Fixed-height readout slot prevents layout shift on hover */}
           <div className="mt-2 flex min-h-11 items-center sm:min-h-6">
             {hoveredCandle && hoveredStats ? (
               <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs tabular-nums text-muted">
@@ -517,13 +369,12 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
               </div>
             ) : (
               <p className="text-sm text-muted">
-                Historical closing price and volume performance.
+                Multi-session closing price and volume performance.
               </p>
             )}
           </div>
         </div>
 
-        {/* Controls: Chart type (icons) + Range selector */}
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <div
             className="inline-flex rounded-xl border border-border bg-surface-2 p-1"
@@ -563,7 +414,7 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
           <div
             className="inline-flex rounded-xl border border-border bg-surface-2 p-1"
             role="group"
-            aria-label="Time range"
+            aria-label="Historical range"
           >
             {RANGES.map((item) => (
               <button
@@ -583,7 +434,6 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
         </div>
       </div>
 
-      {/* Chart Canvas */}
       <div className="relative mt-5 overflow-hidden rounded-2xl border border-border/70 bg-surface-2/60 p-2">
         <div ref={chartContainerRef} className="h-100 w-full" />
 
@@ -610,6 +460,6 @@ export default function HistoricalPriceChart({ symbol, currency }: Props) {
           </div>
         )}
       </div>
-    </section>
+    </div>
   )
 }

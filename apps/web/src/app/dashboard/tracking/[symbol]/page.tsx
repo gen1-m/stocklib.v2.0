@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { AssetDetailsResponse } from "../asset-types";
-import HistoricalPriceChart from "./historical-price-chart";
+import AssetPriceCharts from "./asset-price-charts";
 
 import {
   formatDate,
@@ -280,9 +280,12 @@ export default async function AssetDetailPage({ params }: PageProps) {
           ) : null}
         </div>
       </section>
-      <HistoricalPriceChart
+      <AssetPriceCharts
         symbol={decodedSymbol}
         currency={profile.currency}
+        previousClose={quote.pc}
+        dayHigh={quote.h}
+        dayLow={quote.l}
       />
 
       <section className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
