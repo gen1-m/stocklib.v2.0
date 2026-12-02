@@ -604,9 +604,11 @@ export default {
             
             // ------------------------------------ TwelveData -------------------------------------
             // Historical
+            // Historical
             if (url.pathname === '/historical') {
                 const symbol = getSingleSymbol(url)
                 const range = (url.searchParams.get('range') ?? '1Y').toUpperCase()
+                const requestedInterval = (url.searchParams.get('interval') ?? '').toLowerCase()
 
                 if (!symbol) {
                     return json(
@@ -616,29 +618,54 @@ export default {
                     )
                 }
 
+                const intradayIntervals = new Set(['1min', '5min', '15min'])
+
                 const ranges: Record<string, {
-                    interval: '1day' | '1week'
+                    interval: '1min' | '5min' | '15min' | '1day' | '1week'
                     outputsize: number
+                    ttlMs: number
                 }> = {
+                    '1D': {
+                        interval: intradayIntervals.has(requestedInterval)
+                            ? (requestedInterval as '1min' | '5min' | '15min')
+                            : '5min',
+                        outputsize:
+                            requestedInterval === '1min'
+                                ? 420
+                                : requestedInterval === '15min'
+                                    ? 40
+                                    : 100,
+                        ttlMs: 60_000,
+                    },
+                    '5D': {
+                        interval: '15min',
+                        outputsize: 160,
+                        ttlMs: 60_000,
+                    },
                     '1M': {
                         interval: '1day',
                         outputsize: 30,
+                        ttlMs: 60 * 60 * 1000,
                     },
                     '6M': {
                         interval: '1day',
                         outputsize: 180,
+                        ttlMs: 60 * 60 * 1000,
                     },
                     '1Y': {
                         interval: '1day',
                         outputsize: 365,
+                        ttlMs: 60 * 60 * 1000,
                     },
                     '5Y': {
                         interval: '1day',
                         outputsize: 1305,
+                        ttlMs: 60 * 60 * 1000,
                     },
                     MAX: {
                         interval: '1week',
                         outputsize: 5000,
+                        ttlMs: 60 * 60 * 1000,
                     },
                 }
 
@@ -655,7 +682,7 @@ export default {
                     )
                 }
 
-                const cacheKey = `historical:${symbol}:${range}`
+                const cacheKey = `historical:${symbol}:${range}:${config.interval}`
 
                 const cached = cacheGet<{
                     symbol: string
@@ -684,21 +711,36 @@ export default {
                             interval: config.interval,
                             outputsize: String(config.outputsize),
                             order: 'asc',
+                            timezone: 'UTC',
                         },
                         env
                     )
 
-                    const candles: types.HistoricalCandle[] = (data.values ?? [])
-                        .map((item) => ({
-                            timestamp: Math.floor(
-                                new Date(item.datetime).getTime() / 1000
-                            ),
-                            open: Number(item.open),
-                            high: Number(item.high),
-                            low: Number(item.low),
-                            close: Number(item.close),
-                            volume: item.volume ? Number(item.volume) : null,
-                        }))
+                    let rawValues = data.values ?? []
+
+                    // Keep only the most recent trading session for 1D
+                    if (range === '1D' && rawValues.length > 0) {
+                        const latestSessionDate = rawValues[rawValues.length - 1].datetime.slice(0, 10)
+                        rawValues = rawValues.filter((item) =>
+                            item.datetime.startsWith(latestSessionDate)
+                        )
+                    }
+
+                    const candles: types.HistoricalCandle[] = rawValues
+                        .map((item) => {
+                            const isoDatetime = item.datetime.includes(' ')
+                                ? `${item.datetime.replace(' ', 'T')}Z`
+                                : item.datetime
+
+                            return {
+                                timestamp: Math.floor(new Date(isoDatetime).getTime() / 1000),
+                                open: Number(item.open),
+                                high: Number(item.high),
+                                low: Number(item.low),
+                                close: Number(item.close),
+                                volume: item.volume ? Number(item.volume) : null,
+                            }
+                        })
                         .filter(
                             (item) =>
                                 Number.isFinite(item.timestamp) &&
@@ -715,7 +757,7 @@ export default {
                         data: candles,
                     }
 
-                    cacheSet(cacheKey, payload, 60 * 60 * 1000)
+                    cacheSet(cacheKey, payload, config.ttlMs)
 
                     return json(payload, request)
                 } catch (error) {
