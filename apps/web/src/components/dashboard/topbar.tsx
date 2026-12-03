@@ -30,28 +30,77 @@ type SearchResponse = {
   topSymbol: string | null
 }
 
-type TopbarProps = {
-  userEmail?: string | null
+export type DashboardUser = {
+  email: string
+  displayName: string
+  avatarUrl: string | null
 }
 
-export function Topbar({ userEmail }: TopbarProps) {
+type TopbarProps = {
+  user: DashboardUser
+}
+
+export function Topbar({ user }: TopbarProps) {
   const router = useRouter()
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const searchContainerRef = useRef<HTMLDivElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  const [userOverride, setUserOverride] = useState<DashboardUser | null>(null)
+  const currentUser = userOverride ?? user
 
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SearchResponse | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
 
   const trimmedQuery = query.trim()
   const hasQuery = trimmedQuery.length > 0
   const showDropdown = isFocused && hasQuery
 
+  // Sync live profile/avatar updates from Supabase Auth state
+  useEffect(() => {
+    const supabase = createClient()
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const u = session?.user
+      if (!u) return
+
+      const displayName =
+        (typeof u.user_metadata?.display_name === 'string' &&
+          u.user_metadata.display_name) ||
+        (typeof u.user_metadata?.displayName === 'string' &&
+          u.user_metadata.displayName) ||
+        u.email?.split('@')[0] ||
+        'Account'
+
+      const avatarUrl =
+        typeof u.user_metadata?.avatar_url === 'string'
+          ? u.user_metadata.avatar_url
+          : typeof u.user_metadata?.avatarUrl === 'string'
+            ? u.user_metadata.avatarUrl
+            : null
+
+      setUserOverride({
+        email: u.email ?? '',
+        displayName,
+        avatarUrl,
+      })
+    })
+
+    return () => {
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  // Close search dropdown on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (!containerRef.current) return
-      if (!containerRef.current.contains(event.target as Node)) {
+      if (!searchContainerRef.current) return
+      if (!searchContainerRef.current.contains(event.target as Node)) {
         setIsFocused(false)
       }
     }
@@ -59,6 +108,30 @@ export function Topbar({ userEmail }: TopbarProps) {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+
+  // Close avatar dropdown on outside click or Escape key
+  useEffect(() => {
+    if (!menuOpen) return
+
+    function handlePointerDown(event: PointerEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [menuOpen])
 
   useEffect(() => {
     if (!hasQuery) {
@@ -116,7 +189,7 @@ export function Topbar({ userEmail }: TopbarProps) {
     router.push(`/dashboard/tracking/${encodeURIComponent(symbol)}`)
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
 
     if (results?.assets?.length) {
@@ -125,8 +198,10 @@ export function Topbar({ userEmail }: TopbarProps) {
   }
 
   async function handleSignOut() {
+    if (isSigningOut) return
     try {
       setIsSigningOut(true)
+      setMenuOpen(false)
 
       const supabase = createClient()
       const { error } = await supabase.auth.signOut()
@@ -143,19 +218,20 @@ export function Topbar({ userEmail }: TopbarProps) {
     }
   }
 
+  const initials = (currentUser.displayName.trim() || currentUser.email || 'U')
+    .slice(0, 2)
+    .toUpperCase()
+
   return (
     <header className="border-b border-border bg-background/80 px-4 py-4 backdrop-blur-xl md:px-6 lg:px-8">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <p className="text-sm uppercase tracking-[0.2em] text-muted">Dashboard</p>
           <h2 className="mt-1 text-xl font-semibold tracking-tight">Overview</h2>
-          {userEmail ? (
-            <p className="mt-1 text-sm text-muted">{userEmail}</p>
-          ) : null}
         </div>
 
         <div className="flex items-center gap-3">
-          <div ref={containerRef} className="relative hidden w-104 md:block">
+          <div ref={searchContainerRef} className="relative hidden w-104 md:block">
             <form onSubmit={handleSubmit}>
               <input
                 type="search"
@@ -257,14 +333,102 @@ export function Topbar({ userEmail }: TopbarProps) {
             New alert
           </button>
 
-          <button
-            type="button"
-            onClick={handleSignOut}
-            disabled={isSigningOut}
-            className="rounded-full border border-border px-4 py-2 text-sm transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isSigningOut ? 'Signing out…' : 'Sign out'}
-          </button>
+          {/* Avatar Dropdown Menu */}
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label="Open account menu"
+              className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-2 text-xs font-semibold text-foreground transition hover:border-primary/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {currentUser.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={currentUser.avatarUrl}
+                  alt={currentUser.displayName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span>{initials}</span>
+              )}
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                aria-label="Account actions"
+                className="absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-border bg-surface p-1.5 shadow-2xl shadow-black/30"
+              >
+                <div className="border-b border-border/70 px-3 py-2.5">
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {currentUser.displayName}
+                  </p>
+                  {currentUser.email && (
+                    <p className="truncate text-xs text-muted">
+                      {currentUser.email}
+                    </p>
+                  )}
+                </div>
+
+                <div className="py-1">
+                  <Link
+                    href="/dashboard/settings"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-foreground transition hover:bg-surface-2"
+                  >
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      className="h-4 w-4 text-muted"
+                      aria-hidden="true"
+                    >
+                      <circle
+                        cx="8"
+                        cy="5.25"
+                        r="2.75"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                      />
+                      <path
+                        d="M3 13.5C3.6 11.2 5.5 10 8 10C10.5 10 12.4 11.2 13 13.5"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    Edit profile
+                  </Link>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleSignOut}
+                    disabled={isSigningOut}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-danger transition hover:bg-danger/10 disabled:opacity-50"
+                  >
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      className="h-4 w-4"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M6.5 2.5H3.75A1.25 1.25 0 0 0 2.5 3.75v8.5A1.25 1.25 0 0 0 3.75 13.5H6.5M10.5 11L13.5 8L10.5 5M13.5 8H6"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    {isSigningOut ? 'Signing out…' : 'Sign out'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>
