@@ -62,6 +62,7 @@ export async function updateDisplayName(
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/settings");
+  revalidatePath("/", "layout");
 
   return { ok: true, message: "Username updated." };
 }
@@ -148,6 +149,7 @@ export async function uploadAvatar(formData: FormData): Promise<ActionResult> {
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/settings");
+  revalidatePath("/", "layout");
 
   return {
     ok: true,
@@ -199,6 +201,7 @@ export async function removeAvatar(): Promise<ActionResult> {
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/settings");
+  revalidatePath("/", "layout");
 
   return {
     ok: true,
