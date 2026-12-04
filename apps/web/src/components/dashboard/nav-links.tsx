@@ -10,7 +10,11 @@ const navItems = [
   { href: "/dashboard/settings", label: "Settings" },
 ];
 
-export function NavLinks() {
+type NavLinksProps = {
+  onNavigate?: () => void;
+};
+
+export function NavLinks({ onNavigate }: NavLinksProps) {
   const pathname = usePathname();
 
   return (
@@ -24,6 +28,7 @@ export function NavLinks() {
           <Link
             key={item.href}
             href={item.href}
+            onClick={onNavigate}
             className={`block rounded-2xl px-4 py-3 text-sm transition ${
               active
                 ? "bg-primary text-primary-foreground"
