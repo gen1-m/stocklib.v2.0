@@ -2,10 +2,7 @@ import { SectionCard } from "@/components/dashboard/section-card";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { createClient } from "@/lib/supabase/server";
 import { RefreshWatchlistForm } from "@/components/dashboard/refresh-watchlist-form";
-import {
-  getDefaultWatchlistSymbolsForUser,
-  refreshSymbols,
-} from "./actions";
+import { refreshSymbols } from "./actions";
 import { getStaleCutoffIso } from "@/lib/staleness";
 
 type WatchlistItemWithCompany = {
@@ -34,9 +31,10 @@ export default async function DashboardPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { data: watchlist } = await supabase
+  let { data: watchlist } = await supabase
     .from("watchlists")
-    .select(`
+    .select(
+      `
       id,
       name,
       watchlist_items (
@@ -48,19 +46,55 @@ export default async function DashboardPage() {
           name
         )
       )
-    `)
+    `,
+    )
     .eq("user_id", user!.id)
     .eq("is_default", true)
     .maybeSingle();
 
-  const trackedItems = (watchlist?.watchlist_items ?? []) as unknown as WatchlistItemWithCompany[];
-  const symbols = await getDefaultWatchlistSymbolsForUser(user!.id);
+  if (!watchlist || !watchlist.watchlist_items?.length) {
+    const { data: fallbackList } = await supabase
+      .from("watchlists")
+      .select(
+        `
+        id,
+        name,
+        watchlist_items (
+          id,
+          symbol,
+          added_at,
+          companies (
+            symbol,
+            name
+          )
+        )
+      `,
+      )
+      .eq("user_id", user!.id)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (fallbackList?.watchlist_items?.length) {
+      watchlist = fallbackList;
+    }
+  }
+
+  const trackedItems = (watchlist?.watchlist_items ??
+    []) as unknown as WatchlistItemWithCompany[];
+  const symbols = Array.from(
+    new Set(
+      trackedItems
+        .map((item) => item.symbol?.trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  );
 
   let { data: prices } = symbols.length
     ? await supabase
-      .from("price_cache")
-      .select("symbol, last_price, change_percent, fetched_at")
-      .in("symbol", symbols)
+        .from("price_cache")
+        .select("symbol, last_price, change_percent, fetched_at")
+        .in("symbol", symbols)
     : { data: [] as PriceRow[] };
 
   const staleCutoffIso = getStaleCutoffIso(STALE_MINUTES);
@@ -98,10 +132,8 @@ export default async function DashboardPage() {
     };
   });
 
-
   return (
     <div className="space-y-6">
-
       <section className="space-y-3 md:flex md:items-end md:justify-between md:space-y-0">
         <div className="space-y-2">
           <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted">
@@ -111,8 +143,8 @@ export default async function DashboardPage() {
             Market intelligence at a glance
           </h1>
           <p className="max-w-2xl text-sm text-muted md:text-base">
-            Track price movement, monitor your watchlist, and review signals from a
-            single dashboard.
+            Track price movement, monitor your watchlist, and review signals
+            from a single dashboard.
           </p>
         </div>
 
@@ -120,7 +152,11 @@ export default async function DashboardPage() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Portfolio value" value="$124,320" change="+4.8% this month" />
+        <StatCard
+          label="Portfolio value"
+          value="$124,320"
+          change="+4.8% this month"
+        />
         <StatCard label="Daily return" value="+$1,284" change="+1.1% today" />
         <StatCard
           label="Watchlist movers"
@@ -162,7 +198,8 @@ export default async function DashboardPage() {
             {trackingRows.length ? (
               trackingRows.map((item) => {
                 const isPositive =
-                  typeof item.changePercent === "number" && item.changePercent >= 0;
+                  typeof item.changePercent === "number" &&
+                  item.changePercent >= 0;
 
                 return (
                   <div
@@ -176,15 +213,18 @@ export default async function DashboardPage() {
 
                     <div className="text-right">
                       <p className="text-sm font-medium">
-                        {item.lastPrice != null ? `$${item.lastPrice.toFixed(2)}` : "—"}
+                        {item.lastPrice != null
+                          ? `$${item.lastPrice.toFixed(2)}`
+                          : "—"}
                       </p>
                       <p
-                        className={`text-sm font-medium ${item.changePercent == null
-                          ? "text-muted"
-                          : isPositive
-                            ? "text-success"
-                            : "text-danger"
-                          }`}
+                        className={`text-sm font-medium ${
+                          item.changePercent == null
+                            ? "text-muted"
+                            : isPositive
+                              ? "text-success"
+                              : "text-danger"
+                        }`}
                       >
                         {item.changePercent != null
                           ? `${isPositive ? "+" : ""}${item.changePercent.toFixed(2)}%`

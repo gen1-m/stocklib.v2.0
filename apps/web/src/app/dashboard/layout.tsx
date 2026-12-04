@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar, type DashboardUser } from "@/components/dashboard/topbar";
+import { WatchlistProvider } from "@/components/dashboard/watchlist/watchlist-provider";
+import { getUserWatchlistsState } from "@/components/dashboard/watchlist/actions";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +22,17 @@ export default async function DashboardLayout({
     redirect("/auth/sign-in");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("display_name, avatar_url")
-    .eq("id", user.id)
-    .maybeSingle();
+  const [{ data: profile }, watchlistState] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("display_name, avatar_url")
+      .eq("id", user.id)
+      .maybeSingle(),
+    getUserWatchlistsState().catch(() => ({
+      watchlists: [],
+      favoritesListId: null,
+    })),
+  ]);
 
   const metaDisplayName =
     typeof user.user_metadata?.display_name === "string"
@@ -59,22 +67,27 @@ export default async function DashboardLayout({
   };
 
   return (
-    <div className="h-dvh overflow-hidden bg-background text-foreground">
-      <div className="mx-auto flex h-full max-w-screen overflow-hidden">
-        <div className="shrink-0">
-          <Sidebar />
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="relative z-50 shrink-0">
-            <Topbar user={dashboardUser} />
+    <WatchlistProvider
+      initialWatchlists={watchlistState.watchlists}
+      initialFavoritesListId={watchlistState.favoritesListId}
+    >
+      <div className="h-dvh overflow-hidden bg-background text-foreground">
+        <div className="mx-auto flex h-full max-w-screen overflow-hidden">
+          <div className="shrink-0">
+            <Sidebar />
           </div>
 
-          <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
-            {children}
-          </main>
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="relative z-50 shrink-0">
+              <Topbar user={dashboardUser} />
+            </div>
+
+            <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+              {children}
+            </main>
+          </div>
         </div>
       </div>
-    </div>
+    </WatchlistProvider>
   );
 }

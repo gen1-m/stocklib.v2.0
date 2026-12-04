@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import type { AssetDetailsResponse } from "../asset-types";
 import AssetPriceCharts from "./asset-price-charts";
+import { StockListActions } from "@/components/dashboard/watchlist/stock-list-actions";
 
 import {
   formatDate,
@@ -212,6 +213,7 @@ export default async function AssetDetailPage({ params }: PageProps) {
               <span className="rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
                 {profile.ticker ?? asset.symbol}
               </span>
+              <StockListActions symbol={decodedSymbol} size="md" />
             </div>
 
             <p className="mt-2 text-sm text-muted">

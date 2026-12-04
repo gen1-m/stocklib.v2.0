@@ -10,6 +10,7 @@ import {
   formatTimestamp,
   getPercentChangeClass,
 } from './ticker-utils'
+import { StockListActions } from '@/components/dashboard/watchlist/stock-list-actions'
 
 type TickerCardProps = {
   ticker: Ticker
@@ -67,8 +68,11 @@ export function TickerCard({ ticker }: TickerCardProps) {
             {ticker.finnhubIndustry && <span>· {ticker.finnhubIndustry}</span>}
           </div>
         </div>
-
-        <StatusBadge status={ticker.status} />
+        
+        <div className='flex shrink-0 items-center gap-2'>
+          <StockListActions symbol={ticker.symbol} />
+          <StatusBadge status={ticker.status} />
+        </div>
       </div>
 
       <div className="mt-4">
