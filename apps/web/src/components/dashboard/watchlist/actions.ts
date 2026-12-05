@@ -10,6 +10,7 @@ import {
   type WatchlistRecord,
   type WatchlistWithItems,
 } from "./types";
+import { isSupportedSymbol } from "@/lib/symbols";
 
 const STALE_MINUTES = 10;
 
@@ -99,6 +100,10 @@ async function ensureSymbolCached(
   supabase: Awaited<ReturnType<typeof createClient>>,
   symbol: string
 ) {
+  if (!isSupportedSymbol) {
+    throw new Error(`Symbol "${symbol}" is not supported.`)
+  }
+
   const [{ data: existingCompany }, { data: existingPrice }] = await Promise.all([
     supabase
       .from("companies")
@@ -283,10 +288,12 @@ export async function toggleFavoriteSymbol(
 ): Promise<MutationResult<{ favorited: boolean; watchlist: WatchlistRecord }>> {
   try {
     const symbol = normalizeSymbol(rawSymbol);
-    if (!symbol) {
-      return { ok: false, message: "Invalid ticker symbol." };
+    if (!symbol || !isSupportedSymbol(symbol)) {
+      return {
+        ok: false,
+        message: `Symbol "${rawSymbol}" is not supported.`,
+      };
     }
-
     const { supabase, user } = await requireUser();
     const favList = await ensureFavoritesList(supabase, user.id);
 
@@ -352,8 +359,11 @@ export async function toggleSymbolInWatchlist(
 ): Promise<MutationResult<{ added: boolean }>> {
   try {
     const symbol = normalizeSymbol(rawSymbol);
-    if (!watchlistId || !symbol) {
-      return { ok: false, message: "Invalid list or symbol." };
+    if (!watchlistId || !symbol || !isSupportedSymbol(symbol)) {
+      return {
+        ok: false,
+        message: `Symbol "${rawSymbol}" is not supported.`,
+      };
     }
 
     const { supabase, user } = await requireUser();
@@ -510,7 +520,7 @@ export async function createWatchlist(
 
     if (options?.initialSymbol) {
       const symbol = normalizeSymbol(options.initialSymbol);
-      if (symbol) {
+      if (symbol && isSupportedSymbol(symbol)) {
         await ensureSymbolCached(supabase, symbol);
         const { data: insertedItem, error: itemError } = await supabase
           .from("watchlist_items")

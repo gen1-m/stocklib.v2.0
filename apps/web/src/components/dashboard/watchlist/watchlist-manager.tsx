@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StockListActions } from "./stock-list-actions";
 import { useWatchlists } from "./watchlist-provider";
 import { FAVORITES_LIST_NAME, type EnrichedWatchlistItem } from "./types";
+import { filterSupportedSymbols } from "@/lib/symbols";
 
 type SearchAsset = {
   description: string;
@@ -63,7 +64,7 @@ export function WatchlistManager() {
         );
         if (res.ok) {
           const data = (await res.json()) as { assets?: SearchAsset[] };
-          setSearchResults((data.assets ?? []).slice(0, 6));
+          setSearchResults(filterSupportedSymbols(data.assets ?? []).slice(0, 6));
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
