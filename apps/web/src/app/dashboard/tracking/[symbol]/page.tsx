@@ -18,12 +18,6 @@ import {
   getPercentChangeClass,
 } from "../ticker-utils";
 
-type PageProps = {
-  params: Promise<{
-    symbol: string;
-  }>;
-};
-
 type MetricProps = {
   label: string;
   value: string;
@@ -181,9 +175,18 @@ async function getAssetDetails(symbol: string): Promise<AssetDetailsResponse> {
   };
 }
 
-export default async function AssetDetailPage({ params }: PageProps) {
+export default async function AssetDetailPage({
+  params,
+}: {
+  params: Promise<{ symbol: string }>;
+}) {
   const { symbol } = await params;
   const decodedSymbol = decodeURIComponent(symbol).toUpperCase();
+  
+  if (!isSupportedSymbol(decodedSymbol)) {
+    notFound();
+  }
+  
   const asset = await getAssetDetails(decodedSymbol);
 
   const profile = asset.profile;
@@ -192,9 +195,6 @@ export default async function AssetDetailPage({ params }: PageProps) {
   const latestRecommendation = asset.recommendations?.[0];
   const latestReport = asset.financialsReported?.data?.[0];
 
-  if (!isSupportedSymbol) {
-    notFound();
-  }
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">
