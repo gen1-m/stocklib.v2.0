@@ -3,6 +3,8 @@ import Image from "next/image";
 import type { AssetDetailsResponse } from "../asset-types";
 import AssetPriceCharts from "./asset-price-charts";
 import { StockListActions } from "@/components/dashboard/watchlist/stock-list-actions";
+import { notFound } from "next/navigation";
+import { isSupportedSymbol } from "@/lib/symbols";
 
 import {
   formatDate,
@@ -189,6 +191,10 @@ export default async function AssetDetailPage({ params }: PageProps) {
   const metrics = asset.basicFinancials?.metric ?? {};
   const latestRecommendation = asset.recommendations?.[0];
   const latestReport = asset.financialsReported?.data?.[0];
+
+  if (!isSupportedSymbol) {
+    notFound();
+  }
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">

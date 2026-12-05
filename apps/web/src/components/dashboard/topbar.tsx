@@ -1,242 +1,246 @@
-'use client'
+"use client";
 
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { NavLinks } from './nav-links'
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { NavLinks } from "./nav-links";
+import { filterSupportedSymbols } from "@/lib/symbols";
 
 type SearchAsset = {
-  description: string
-  displaySymbol: string
-  symbol: string
-  type: string
-}
+  description: string;
+  displaySymbol: string;
+  symbol: string;
+  type: string;
+};
 
 type SearchNewsItem = {
-  id: number
-  category: string
-  datetime: number | null
-  headline: string
-  related: string
-  source: string
-  summary: string
-  url: string
-}
+  id: number;
+  category: string;
+  datetime: number | null;
+  headline: string;
+  related: string;
+  source: string;
+  summary: string;
+  url: string;
+};
 
 type SearchResponse = {
-  query: string
-  assets: SearchAsset[]
-  news: SearchNewsItem[]
-  topSymbol: string | null
-}
+  query: string;
+  assets: SearchAsset[];
+  news: SearchNewsItem[];
+  topSymbol: string | null;
+};
 
 export type DashboardUser = {
-  email: string
-  displayName: string
-  avatarUrl: string | null
-}
+  email: string;
+  displayName: string;
+  avatarUrl: string | null;
+};
 
 type TopbarProps = {
-  user: DashboardUser
-}
+  user: DashboardUser;
+};
 
 export function Topbar({ user }: TopbarProps) {
-  const router = useRouter()
-  const searchContainerRef = useRef<HTMLDivElement | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
+  const router = useRouter();
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
-  const [userOverride, setUserOverride] = useState<DashboardUser | null>(null)
-  const currentUser = userOverride ?? user
+  const [userOverride, setUserOverride] = useState<DashboardUser | null>(null);
+  const currentUser = userOverride ?? user;
 
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<SearchResponse | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isFocused, setIsFocused] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [isSigningOut, setIsSigningOut] = useState(false)
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResponse | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
-  const trimmedQuery = query.trim()
-  const hasQuery = trimmedQuery.length > 0
-  const showDropdown = isFocused && hasQuery
+  const trimmedQuery = query.trim();
+  const hasQuery = trimmedQuery.length > 0;
+  const showDropdown = isFocused && hasQuery;
 
   // Sync live profile/avatar updates from Supabase Auth state
   useEffect(() => {
-    const supabase = createClient()
+    const supabase = createClient();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      const u = session?.user
-      if (!u) return
+      const u = session?.user;
+      if (!u) return;
 
       const displayName =
-        (typeof u.user_metadata?.display_name === 'string' &&
+        (typeof u.user_metadata?.display_name === "string" &&
           u.user_metadata.display_name) ||
-        (typeof u.user_metadata?.displayName === 'string' &&
+        (typeof u.user_metadata?.displayName === "string" &&
           u.user_metadata.displayName) ||
-        u.email?.split('@')[0] ||
-        'Account'
+        u.email?.split("@")[0] ||
+        "Account";
 
       const avatarUrl =
-        typeof u.user_metadata?.avatar_url === 'string'
+        typeof u.user_metadata?.avatar_url === "string"
           ? u.user_metadata.avatar_url
-          : typeof u.user_metadata?.avatarUrl === 'string'
+          : typeof u.user_metadata?.avatarUrl === "string"
             ? u.user_metadata.avatarUrl
-            : null
+            : null;
 
       setUserOverride({
-        email: u.email ?? '',
+        email: u.email ?? "",
         displayName,
         avatarUrl,
-      })
-    })
+      });
+    });
 
     return () => {
-      subscription.unsubscribe()
-    }
-  }, [])
+      subscription.unsubscribe();
+    };
+  }, []);
 
   // Close search dropdown on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (!searchContainerRef.current) return
+      if (!searchContainerRef.current) return;
       if (!searchContainerRef.current.contains(event.target as Node)) {
-        setIsFocused(false)
+        setIsFocused(false);
       }
     }
 
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   // Close avatar dropdown on outside click or Escape key
   useEffect(() => {
-    if (!menuOpen) return
+    if (!menuOpen) return;
 
     function handlePointerDown(event: PointerEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false)
+        setMenuOpen(false);
       }
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setMenuOpen(false)
+      if (event.key === "Escape") {
+        setMenuOpen(false);
       }
     }
 
-    document.addEventListener('pointerdown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [menuOpen])
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
 
   // Close mobile sidebar drawer on Escape key
   useEffect(() => {
-    if (!mobileNavOpen) return
+    if (!mobileNavOpen) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setMobileNavOpen(false)
+      if (event.key === "Escape") {
+        setMobileNavOpen(false);
       }
     }
 
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [mobileNavOpen])
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [mobileNavOpen]);
 
   useEffect(() => {
     if (!hasQuery) {
-      return
+      return;
     }
 
-    const controller = new AbortController()
+    const controller = new AbortController();
 
     const timeout = window.setTimeout(async () => {
       try {
-        setIsLoading(true)
+        setIsLoading(true);
 
-        const realtimeBase = process.env.NEXT_PUBLIC_REALTIME_URL
+        const realtimeBase = process.env.NEXT_PUBLIC_REALTIME_URL;
 
         if (!realtimeBase) {
-          throw new Error('Missing NEXT_PUBLIC_REALTIME_URL')
+          throw new Error("Missing NEXT_PUBLIC_REALTIME_URL");
         }
 
         const response = await fetch(
           `${realtimeBase}/search?q=${encodeURIComponent(trimmedQuery)}`,
-          { signal: controller.signal }
-        )
+          { signal: controller.signal },
+        );
 
         if (!response.ok) {
-          throw new Error('Search request failed')
+          throw new Error("Search request failed");
         }
 
-        const data: SearchResponse = await response.json()
-        setResults(data)
+        const data: SearchResponse = await response.json();
+        setResults({
+          ...data,
+          assets: filterSupportedSymbols(data.assets ?? []),
+        });
       } catch (error) {
-        if ((error as Error).name === 'AbortError') return
+        if ((error as Error).name === "AbortError") return;
 
-        console.error('[topbar-search] failed', error)
+        console.error("[topbar-search] failed", error);
         setResults({
           query: trimmedQuery,
           assets: [],
           news: [],
           topSymbol: null,
-        })
+        });
       } finally {
-        setIsLoading(false)
+        setIsLoading(false);
       }
-    }, 250)
+    }, 250);
 
     return () => {
-      controller.abort()
-      window.clearTimeout(timeout)
-    }
-  }, [hasQuery, trimmedQuery])
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [hasQuery, trimmedQuery]);
 
   function handleAssetSelect(symbol: string) {
-    setQuery('')
-    setResults(null)
-    setIsFocused(false)
-    router.push(`/dashboard/tracking/${encodeURIComponent(symbol)}`)
+    setQuery("");
+    setResults(null);
+    setIsFocused(false);
+    router.push(`/dashboard/tracking/${encodeURIComponent(symbol)}`);
   }
 
   function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
+    event.preventDefault();
 
     if (results?.assets?.length) {
-      handleAssetSelect(results.assets[0].symbol)
+      handleAssetSelect(results.assets[0].symbol);
     }
   }
 
   async function handleSignOut() {
-    if (isSigningOut) return
+    if (isSigningOut) return;
     try {
-      setIsSigningOut(true)
-      setMenuOpen(false)
+      setIsSigningOut(true);
+      setMenuOpen(false);
 
-      const supabase = createClient()
-      const { error } = await supabase.auth.signOut()
+      const supabase = createClient();
+      const { error } = await supabase.auth.signOut();
 
       if (error) {
-        console.error('[auth] sign out failed', error)
-        return
+        console.error("[auth] sign out failed", error);
+        return;
       }
 
-      router.push('/auth/sign-in')
-      router.refresh()
+      router.push("/auth/sign-in");
+      router.refresh();
     } finally {
-      setIsSigningOut(false)
+      setIsSigningOut(false);
     }
   }
 
-  const initials = (currentUser.displayName.trim() || currentUser.email || 'U')
+  const initials = (currentUser.displayName.trim() || currentUser.email || "U")
     .slice(0, 2)
-    .toUpperCase()
+    .toUpperCase();
 
   return (
     <>
@@ -278,17 +282,20 @@ export function Topbar({ user }: TopbarProps) {
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div ref={searchContainerRef} className="relative hidden w-104 md:block">
+            <div
+              ref={searchContainerRef}
+              className="relative hidden w-104 md:block"
+            >
               <form onSubmit={handleSubmit}>
                 <input
                   type="search"
                   value={query}
                   onChange={(event) => {
-                    const next = event.target.value
-                    setQuery(next)
+                    const next = event.target.value;
+                    setQuery(next);
 
                     if (!next.trim()) {
-                      setResults(null)
+                      setResults(null);
                     }
                   }}
                   onFocus={() => setIsFocused(true)}
@@ -301,7 +308,8 @@ export function Topbar({ user }: TopbarProps) {
                 <div className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 rounded-2xl border border-border bg-background p-3 shadow-2xl">
                   {isLoading ? (
                     <p className="px-2 py-3 text-sm text-muted">Searching…</p>
-                  ) : results && (results.assets.length || results.news.length) ? (
+                  ) : results &&
+                    (results.assets.length || results.news.length) ? (
                     <div className="space-y-4">
                       {!!results.assets.length && (
                         <section>
@@ -326,7 +334,7 @@ export function Topbar({ user }: TopbarProps) {
                                     </p>
                                   </div>
                                   <span className="shrink-0 text-xs text-muted">
-                                    {asset.type || 'Asset'}
+                                    {asset.type || "Asset"}
                                   </span>
                                 </div>
                               </button>
@@ -349,9 +357,11 @@ export function Topbar({ user }: TopbarProps) {
                                 rel="noopener noreferrer"
                                 className="block rounded-xl px-3 py-3 transition hover:bg-surface"
                               >
-                                <p className="line-clamp-1 text-sm font-medium">{item.headline}</p>
+                                <p className="line-clamp-1 text-sm font-medium">
+                                  {item.headline}
+                                </p>
                                 <p className="mt-1 line-clamp-1 text-xs text-muted">
-                                  {item.source || 'Unknown source'}
+                                  {item.source || "Unknown source"}
                                 </p>
                               </a>
                             ))}
@@ -360,7 +370,9 @@ export function Topbar({ user }: TopbarProps) {
                       )}
                     </div>
                   ) : (
-                    <p className="px-2 py-3 text-sm text-muted">No matches found.</p>
+                    <p className="px-2 py-3 text-sm text-muted">
+                      No matches found.
+                    </p>
                   )}
                 </div>
               )}
@@ -470,7 +482,7 @@ export function Topbar({ user }: TopbarProps) {
                           strokeLinejoin="round"
                         />
                       </svg>
-                      {isSigningOut ? 'Signing out…' : 'Sign out'}
+                      {isSigningOut ? "Signing out…" : "Sign out"}
                     </button>
                   </div>
                 </div>
@@ -550,5 +562,5 @@ export function Topbar({ user }: TopbarProps) {
         </div>
       )}
     </>
-  )
+  );
 }
