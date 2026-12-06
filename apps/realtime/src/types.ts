@@ -114,6 +114,7 @@ export type FinnhubNewsItem = {
   source?: string
   summary?: string
   url?: string
+  image?: string
 }
 
 export type HistoricalCandle = {
