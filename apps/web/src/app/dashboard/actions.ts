@@ -39,79 +39,115 @@ async function fetchJson<T>(url: string): Promise<T> {
   return response.json();
 }
 
-export async function refreshSymbols(symbols: string[]) {
-  const adminClient = getAdminClient();
+const inFlightRefreshes = new Map<string, Promise<{ refreshedCount: number }>>();
 
+function isDeadlockError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === "40P01" ||
+    (error.message?.toLowerCase().includes("deadlock detected") ?? false)
+  );
+}
+
+async function runWithDeadlockRetry(
+  operation: () => PromiseLike<{ error: { code?: string; message?: string } | null }>,
+  maxRetries = 2
+) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const { error } = await operation();
+
+    if (!error) return;
+
+    if (isDeadlockError(error) && attempt < maxRetries) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, 40 * (attempt + 1) + Math.floor(Math.random() * 40))
+      );
+      continue;
+    }
+
+    throw new Error(error.message ?? "Database upsert failed");
+  }
+}
+
+export async function refreshSymbols(symbols: string[]) {
   const normalizedSymbols = Array.from(
     new Set(symbols.map((symbol) => symbol?.trim().toUpperCase()).filter(Boolean))
-  );
+  ).sort();
 
   if (!normalizedSymbols.length) {
     return { refreshedCount: 0 };
   }
 
-  const apiKey = process.env.FINNHUB_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("Missing FINNHUB_API_KEY on the server.");
+  const batchKey = normalizedSymbols.join(",");
+  const existingFlight = inFlightRefreshes.get(batchKey);
+  if (existingFlight) {
+    return existingFlight;
   }
 
-  const now = new Date().toISOString();
+  const runRefresh = async (): Promise<{ refreshedCount: number }> => {
+    const apiKey = process.env.FINNHUB_API_KEY;
 
-  const results = await Promise.all(
-    normalizedSymbols.map(async (symbol) => {
-      const [profile, quote] = await Promise.all([
-        fetchJson<FinnhubProfile>(
-          `https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${apiKey}`
-        ),
-        fetchJson<FinnhubQuote>(
-          `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${apiKey}`
-        ),
-      ]);
+    if (!apiKey) {
+      throw new Error("Missing FINNHUB_API_KEY on the server.");
+    }
 
-      return { symbol, profile, quote };
-    })
-  );
+    const now = new Date().toISOString();
 
-  const companiesPayload = results.map(({ symbol, profile }) => ({
-    symbol,
-    name: profile.name || symbol,
-    exchange: profile.exchange || null,
-    country: profile.country || null,
-    currency: profile.currency || null,
-    ipo: profile.ipo || null,
-    logo_url: profile.logo || null,
-    sector: null,
-    industry: profile.finnhubIndustry || null,
-    updated_at: now,
-  }));
+    const results = await Promise.all(
+      normalizedSymbols.map(async (symbol) => {
+        const [profile, quote] = await Promise.all([
+          fetchJson<FinnhubProfile>(
+            `https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${apiKey}`
+          ),
+          fetchJson<FinnhubQuote>(
+            `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${apiKey}`
+          ),
+        ]);
 
-  const pricesPayload = results.map(({ symbol, quote }) => ({
-    symbol,
-    last_price: quote.c ?? null,
-    change_amount: quote.d ?? null,
-    change_percent: quote.dp ?? null,
-    volume: quote.v ?? null,
-    fetched_at: now,
-  }));
+        return { symbol, profile, quote };
+      })
+    );
 
-  const { error: companiesError } = await adminClient
-    .from("companies")
-    .upsert(companiesPayload, { onConflict: "symbol" });
+    const companiesPayload = results.map(({ symbol, profile }) => ({
+      symbol,
+      name: profile.name || symbol,
+      exchange: profile.exchange || null,
+      country: profile.country || null,
+      currency: profile.currency || null,
+      ipo: profile.ipo || null,
+      logo_url: profile.logo || null,
+      sector: null,
+      industry: profile.finnhubIndustry || null,
+      updated_at: now,
+    }));
 
-  if (companiesError) {
-    throw new Error(companiesError.message);
-  }
+    const pricesPayload = results.map(({ symbol, quote }) => ({
+      symbol,
+      last_price: quote.c ?? null,
+      change_amount: quote.d ?? null,
+      change_percent: quote.dp ?? null,
+      volume: quote.v ?? null,
+      fetched_at: now,
+    }));
 
-  const { error: pricesError } = await adminClient
-    .from("price_cache")
-    .upsert(pricesPayload, { onConflict: "symbol" });
+    const adminClient = getAdminClient();
 
-  if (pricesError) {
-    throw new Error(pricesError.message);
-  }
+    await runWithDeadlockRetry(() =>
+      adminClient.from("companies").upsert(companiesPayload, { onConflict: "symbol" })
+    );
+    await runWithDeadlockRetry(() =>
+      adminClient.from("price_cache").upsert(pricesPayload, { onConflict: "symbol" })
+    );
 
-  return { refreshedCount: normalizedSymbols.length };
+    return { refreshedCount: normalizedSymbols.length };
+  };
+
+  const promise = runRefresh().finally(() => {
+    inFlightRefreshes.delete(batchKey);
+  });
+
+  inFlightRefreshes.set(batchKey, promise);
+  return promise;
 }
 
 export async function getDefaultWatchlistSymbolsForUser(userId: string) {
@@ -119,12 +155,14 @@ export async function getDefaultWatchlistSymbolsForUser(userId: string) {
 
   const { data: watchlist, error } = await supabase
     .from("watchlists")
-    .select(`
+    .select(
+      `
       id,
       watchlist_items (
         symbol
       )
-    `)
+    `,
+    )
     .eq("user_id", userId)
     .eq("is_default", true)
     .maybeSingle();
@@ -137,13 +175,13 @@ export async function getDefaultWatchlistSymbolsForUser(userId: string) {
     new Set(
       ((watchlist?.watchlist_items ?? []) as WatchlistSymbolRow[])
         .map((item) => item.symbol?.trim().toUpperCase())
-        .filter(Boolean)
-    )
+        .filter(Boolean),
+    ),
   );
 }
 
 export async function refreshWatchlistData(
-  _prevState: RefreshWatchlistState
+  _prevState: RefreshWatchlistState,
 ): Promise<RefreshWatchlistState> {
   try {
     const supabase = await createClient();
