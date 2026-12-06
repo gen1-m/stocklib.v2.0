@@ -90,6 +90,80 @@ function getSingleSymbol(url: URL) {
   return isSupportedSymbol(symbol) ? symbol : "";
 }
 
+const GENERIC_IMAGE_PATTERNS = ["yahoo_finance_en-US", "s.yimg.com/rz/stage"];
+
+function isGenericImage(image?: string | null): boolean {
+  if (!image) return true;
+  return GENERIC_IMAGE_PATTERNS.some((pattern) => image.includes(pattern));
+}
+
+async function resolveNewsImage(
+  articleUrl: string,
+  currentImage?: string | null,
+): Promise<string> {
+  const fallback = currentImage ?? "";
+  if (!articleUrl || !isGenericImage(fallback)) {
+    return fallback;
+  }
+
+  const cacheKey = `og-image:${articleUrl}`;
+  const cached = cacheGet<string>(cacheKey);
+  if (cached !== null) {
+    return cached;
+  }
+
+  try {
+    const response = await fetch(articleUrl, {
+      redirect: "follow",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; PortfolioDashboard/1.0)",
+      },
+      signal: AbortSignal.timeout(2500),
+    });
+
+    if (!response.ok || !response.body) {
+      cacheSet(cacheKey, fallback, 60 * 60 * 1000);
+      return fallback;
+    }
+
+    // Stream only until </head> (max 40KB) so we don't download the entire article
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let headHtml = "";
+
+    while (headHtml.length < 40_000) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      headHtml += decoder.decode(value, { stream: true });
+      if (headHtml.includes("</head>")) {
+        await reader.cancel();
+        break;
+      }
+    }
+
+    const match =
+      headHtml.match(
+        /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+      ) ||
+      headHtml.match(
+        /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+      ) ||
+      headHtml.match(
+        /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+      );
+
+    const resolved = match?.[1]
+      ? new URL(match[1], response.url || articleUrl).href
+      : fallback;
+
+    cacheSet(cacheKey, resolved, 24 * 60 * 60 * 1000);
+    return resolved;
+  } catch {
+    cacheSet(cacheKey, fallback, 15 * 60 * 1000);
+    return fallback;
+  }
+}
+
 // --------------------- Helper for fetching from TwelveData API -------------------------
 async function fetchTwelveData<T>(
   params: Record<string, string>,
@@ -348,6 +422,115 @@ export default {
         const toDate = today.toISOString().slice(0, 10);
         const fromDate = from.toISOString().slice(0, 10);
 
+        // Set to your hosted StockLib placeholder image URL, or keep "" so the frontend renders its StockLib fallback
+        const STOCKLIB_PLACEHOLDER = "";
+
+        const isPlaceholderImage = (img?: string | null): boolean => {
+          if (!img || !img.trim()) return true;
+          const lower = img.toLowerCase();
+          return (
+            lower.includes("yahoo_finance_en-us") ||
+            lower.includes("s.yimg.com/rz/stage") ||
+            lower.includes("finnhub.io") ||
+            lower.includes("placeholder") ||
+            lower.includes("default") ||
+            lower.includes("favicon") ||
+            lower.includes("/logo") ||
+            lower.includes("logo.") ||
+            lower.endsWith(".svg") ||
+            lower.endsWith(".ico")
+          );
+        };
+
+        const resolveNewsImage = async (
+          articleUrl: string,
+          currentImage?: string | null,
+        ): Promise<string> => {
+          if (!isPlaceholderImage(currentImage)) {
+            return currentImage!.replaceAll("&amp;", "&");
+          }
+
+          if (!articleUrl) {
+            return STOCKLIB_PLACEHOLDER;
+          }
+
+          const imgCacheKey = `og-image:${articleUrl}`;
+          const cachedImg = cacheGet<string>(imgCacheKey);
+          if (cachedImg !== null) {
+            return cachedImg;
+          }
+
+          try {
+            const response = await fetch(articleUrl, {
+              redirect: "follow",
+              headers: {
+                "User-Agent":
+                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                Accept:
+                  "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+              },
+              signal: AbortSignal.timeout(6000),
+            });
+
+            if (!response.ok || !response.body) {
+              return STOCKLIB_PLACEHOLDER;
+            }
+
+            let foundImage = "";
+
+            const transformed = new HTMLRewriter()
+              .on("meta", {
+                element(el) {
+                  if (foundImage) return;
+                  const prop = (
+                    el.getAttribute("property") ??
+                    el.getAttribute("name") ??
+                    ""
+                  ).toLowerCase();
+                  const content = el.getAttribute("content")?.trim();
+
+                  if (
+                    content &&
+                    (prop === "og:image" ||
+                      prop === "og:image:url" ||
+                      prop === "og:image:secure_url" ||
+                      prop === "twitter:image" ||
+                      prop === "twitter:image:src")
+                  ) {
+                    foundImage = content.replaceAll("&amp;", "&");
+                  }
+                },
+              })
+              .transform(response);
+
+            const reader = transformed.body?.getReader();
+            if (reader) {
+              while (!foundImage) {
+                const { done } = await reader.read();
+                if (done) break;
+              }
+              await reader.cancel().catch(() => {});
+            }
+
+            if (foundImage) {
+              const resolved = new URL(foundImage, response.url || articleUrl)
+                .href;
+
+              // If the scraped og:image is still just a generic site logo, use StockLib placeholder
+              const finalImage = isPlaceholderImage(resolved)
+                ? STOCKLIB_PLACEHOLDER
+                : resolved;
+
+              cacheSet(imgCacheKey, finalImage, 24 * 60 * 60 * 1000);
+              return finalImage;
+            }
+
+            return STOCKLIB_PLACEHOLDER;
+          } catch {
+            return STOCKLIB_PLACEHOLDER;
+          }
+        };
+
         try {
           const newsData = await fetchFinnhub<types.FinnhubNewsItem[]>(
             `company-news?symbol=${encodeURIComponent(symbol)}&from=${fromDate}&to=${toDate}`,
@@ -355,20 +538,32 @@ export default {
             [],
           );
 
+          const rawNews = Array.isArray(newsData) ? newsData.slice(0, 12) : [];
+
+          const resolvedNews: types.FinnhubNewsItem[] = [];
+          const batchSize = 4;
+
+          for (let i = 0; i < rawNews.length; i += batchSize) {
+            const batch = rawNews.slice(i, i + batchSize);
+            const batchResults = await Promise.all(
+              batch.map(async (item) => ({
+                id: item.id,
+                category: item.category ?? "",
+                datetime: item.datetime ?? null,
+                headline: item.headline ?? "",
+                related: item.related ?? "",
+                source: item.source ?? "",
+                summary: item.summary ?? "",
+                url: item.url ?? "",
+                image: await resolveNewsImage(item.url ?? "", item.image),
+              })),
+            );
+            resolvedNews.push(...batchResults);
+          }
+
           const payload = {
             symbol,
-            news: Array.isArray(newsData)
-              ? newsData.slice(0, 12).map((item) => ({
-                  id: item.id,
-                  category: item.category ?? "",
-                  datetime: item.datetime ?? null,
-                  headline: item.headline ?? "",
-                  related: item.related ?? "",
-                  source: item.source ?? "",
-                  summary: item.summary ?? "",
-                  url: item.url ?? "",
-                }))
-              : [],
+            news: resolvedNews,
           };
           cacheSet(cacheKey, payload, 120_000);
           return json(payload, request);
