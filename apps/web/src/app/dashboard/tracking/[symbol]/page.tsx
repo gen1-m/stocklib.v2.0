@@ -5,6 +5,7 @@ import AssetPriceCharts from "./asset-price-charts";
 import { StockListActions } from "@/components/dashboard/watchlist/stock-list-actions";
 import { notFound } from "next/navigation";
 import { isSupportedSymbol } from "@/lib/symbols";
+import CompanyNewsList from "./company-news-list";
 
 import {
   formatDate,
@@ -483,50 +484,11 @@ export default async function AssetDetailPage({
         </div>
       </section>
 
-      <section className="rounded-3xl border border-border bg-surface p-6">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight">
-              Company news
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              Recent headlines related to {profile.name ?? asset.symbol}.
-            </p>
-          </div>
-        </div>
-
-        {asset.news?.length ? (
-          <div className="mt-5 grid gap-4">
-            {asset.news.slice(0, 8).map((item) => (
-              <a
-                key={item.id}
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-2xl border border-border bg-surface-2 p-4 transition hover:border-primary/30 hover:bg-primary/4"
-              >
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span>{item.source ?? "Unknown source"}</span>
-                  <span>·</span>
-                  <span>{formatDateTimeFromUnix(item.datetime)}</span>
-                </div>
-
-                <h3 className="mt-2 text-base font-semibold tracking-tight text-foreground">
-                  {item.headline ?? "Untitled article"}
-                </h3>
-
-                <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted">
-                  {item.summary ?? "No summary available."}
-                </p>
-              </a>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-4 text-sm text-muted">
-            No recent company news available.
-          </p>
-        )}
-      </section>
+      <CompanyNewsList
+        symbol={decodedSymbol}
+        companyName={profile.name}
+        news={asset.news ?? []}
+      />
     </div>
   );
 }
