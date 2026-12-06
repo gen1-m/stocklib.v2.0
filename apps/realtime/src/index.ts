@@ -4,6 +4,8 @@ export { StreamRoom } from "./stream-room";
 
 const cache = new Map<string, types.CacheEntry<unknown>>();
 
+const inFlightHistorical = new Map<string, Promise<types.HistoricalCandle[]>>();
+
 function cacheGet<T>(key: string): T | null {
   const entry = cache.get(key);
   if (!entry) return null;
@@ -90,80 +92,6 @@ function getSingleSymbol(url: URL) {
   return isSupportedSymbol(symbol) ? symbol : "";
 }
 
-const GENERIC_IMAGE_PATTERNS = ["yahoo_finance_en-US", "s.yimg.com/rz/stage"];
-
-function isGenericImage(image?: string | null): boolean {
-  if (!image) return true;
-  return GENERIC_IMAGE_PATTERNS.some((pattern) => image.includes(pattern));
-}
-
-async function resolveNewsImage(
-  articleUrl: string,
-  currentImage?: string | null,
-): Promise<string> {
-  const fallback = currentImage ?? "";
-  if (!articleUrl || !isGenericImage(fallback)) {
-    return fallback;
-  }
-
-  const cacheKey = `og-image:${articleUrl}`;
-  const cached = cacheGet<string>(cacheKey);
-  if (cached !== null) {
-    return cached;
-  }
-
-  try {
-    const response = await fetch(articleUrl, {
-      redirect: "follow",
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; PortfolioDashboard/1.0)",
-      },
-      signal: AbortSignal.timeout(2500),
-    });
-
-    if (!response.ok || !response.body) {
-      cacheSet(cacheKey, fallback, 60 * 60 * 1000);
-      return fallback;
-    }
-
-    // Stream only until </head> (max 40KB) so we don't download the entire article
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let headHtml = "";
-
-    while (headHtml.length < 40_000) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      headHtml += decoder.decode(value, { stream: true });
-      if (headHtml.includes("</head>")) {
-        await reader.cancel();
-        break;
-      }
-    }
-
-    const match =
-      headHtml.match(
-        /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
-      ) ||
-      headHtml.match(
-        /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
-      ) ||
-      headHtml.match(
-        /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
-      );
-
-    const resolved = match?.[1]
-      ? new URL(match[1], response.url || articleUrl).href
-      : fallback;
-
-    cacheSet(cacheKey, resolved, 24 * 60 * 60 * 1000);
-    return resolved;
-  } catch {
-    cacheSet(cacheKey, fallback, 15 * 60 * 1000);
-    return fallback;
-  }
-}
-
 // --------------------- Helper for fetching from TwelveData API -------------------------
 async function fetchTwelveData<T>(
   params: Record<string, string>,
@@ -198,6 +126,131 @@ async function fetchTwelveData<T>(
   }
 
   return data as T;
+}
+
+// --------------------- Helper for Yahoo Finance fallback -------------------------
+async function fetchYahooHistorical(
+  symbol: string,
+  range: string,
+  interval: "1min" | "5min" | "15min" | "1day" | "1week",
+): Promise<types.HistoricalCandle[]> {
+  const intervalMap: Record<typeof interval, string> = {
+    "1min": "1m",
+    "5min": "5m",
+    "15min": "15m",
+    "1day": "1d",
+    "1week": "1wk",
+  };
+
+  const rangeMap: Record<string, string> = {
+    "1D": "1d",
+    "5D": "5d",
+    "1M": "5y",
+    "6M": "5y",
+    "1Y": "5y",
+    "5Y": "5y",
+    MAX: "max",
+  };
+
+  const yahooInterval = intervalMap[interval];
+  const yahooRange = rangeMap[range] ?? "5y";
+
+  const query = new URLSearchParams({
+    range: yahooRange,
+    interval: yahooInterval,
+    includePrePost: "false",
+    events: "div,splits",
+  });
+
+  const response = await fetch(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${query.toString()}`,
+    {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept: "application/json",
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Yahoo Finance fallback failed (${response.status})`);
+  }
+
+  const payload = (await response.json()) as {
+    chart?: {
+      result?: Array<{
+        timestamp?: number[];
+        indicators?: {
+          quote?: Array<{
+            open?: Array<number | null>;
+            high?: Array<number | null>;
+            low?: Array<number | null>;
+            close?: Array<number | null>;
+            volume?: Array<number | null>;
+          }>;
+          adjclose?: Array<{
+            adjclose?: Array<number | null>;
+          }>;
+        };
+      }>;
+      error?: { description?: string } | null;
+    };
+  };
+
+  const result = payload.chart?.result?.[0];
+  if (!result) {
+    throw new Error(
+      payload.chart?.error?.description ??
+        "Yahoo Finance returned no chart data",
+    );
+  }
+
+  const timestamps = result.timestamp ?? [];
+  const quote = result.indicators?.quote?.[0];
+  if (!quote) return [];
+
+  const opens = quote.open ?? [];
+  const highs = quote.high ?? [];
+  const lows = quote.low ?? [];
+  const closes = quote.close ?? [];
+  const volumes = quote.volume ?? [];
+
+  const candles: types.HistoricalCandle[] = [];
+
+  for (let i = 0; i < timestamps.length; i++) {
+    const ts = timestamps[i];
+    const open = opens[i];
+    const high = highs[i];
+    const low = lows[i];
+    const close = closes[i];
+    const volume = volumes[i];
+
+    if (
+      typeof ts === "number" &&
+      typeof open === "number" &&
+      typeof high === "number" &&
+      typeof low === "number" &&
+      typeof close === "number" &&
+      Number.isFinite(ts) &&
+      Number.isFinite(open) &&
+      Number.isFinite(high) &&
+      Number.isFinite(low) &&
+      Number.isFinite(close)
+    ) {
+      candles.push({
+        timestamp: ts,
+        open,
+        high,
+        low,
+        close,
+        volume:
+          typeof volume === "number" && Number.isFinite(volume) ? volume : null,
+      });
+    }
+  }
+
+  return candles;
 }
 
 export default {
@@ -869,7 +922,6 @@ export default {
 
       // ------------------------------------ TwelveData -------------------------------------
       // Historical
-      // Historical
       if (url.pathname === "/historical") {
         const symbol = getSingleSymbol(url);
         const range = (url.searchParams.get("range") ?? "1Y").toUpperCase();
@@ -889,51 +941,60 @@ export default {
           string,
           {
             interval: "1min" | "5min" | "15min" | "1day" | "1week";
-            outputsize: number;
-            ttlMs: number;
+            fetchOutputsize: number;
+            sliceCount: number;
+            ttlSeconds: number;
           }
         > = {
           "1D": {
             interval: intradayIntervals.has(requestedInterval)
               ? (requestedInterval as "1min" | "5min" | "15min")
               : "5min",
-            outputsize:
+            fetchOutputsize:
               requestedInterval === "1min"
                 ? 420
                 : requestedInterval === "15min"
                   ? 40
                   : 100,
-            ttlMs: 60_000,
+            sliceCount: 420,
+            ttlSeconds: 120,
           },
           "5D": {
             interval: "15min",
-            outputsize: 160,
-            ttlMs: 60_000,
+            fetchOutputsize: 160,
+            sliceCount: 160,
+            ttlSeconds: 300,
           },
+          // All 1day ranges share one 1305-candle fetch and slice locally
           "1M": {
             interval: "1day",
-            outputsize: 30,
-            ttlMs: 60 * 60 * 1000,
+            fetchOutputsize: 1305,
+            sliceCount: 30,
+            ttlSeconds: 3600,
           },
           "6M": {
             interval: "1day",
-            outputsize: 180,
-            ttlMs: 60 * 60 * 1000,
+            fetchOutputsize: 1305,
+            sliceCount: 180,
+            ttlSeconds: 3600,
           },
           "1Y": {
             interval: "1day",
-            outputsize: 365,
-            ttlMs: 60 * 60 * 1000,
+            fetchOutputsize: 1305,
+            sliceCount: 365,
+            ttlSeconds: 3600,
           },
           "5Y": {
             interval: "1day",
-            outputsize: 1305,
-            ttlMs: 60 * 60 * 1000,
+            fetchOutputsize: 1305,
+            sliceCount: 1305,
+            ttlSeconds: 3600,
           },
           MAX: {
             interval: "1week",
-            outputsize: 5000,
-            ttlMs: 60 * 60 * 1000,
+            fetchOutputsize: 5000,
+            sliceCount: 5000,
+            ttlSeconds: 6 * 3600,
           },
         };
 
@@ -950,94 +1011,157 @@ export default {
           );
         }
 
-        const cacheKey = `historical:${symbol}:${range}:${config.interval}`;
+        // Key by (symbol + interval + fetchOutputsize) so 1M/6M/1Y/5Y share one cache entry
+        const baseKey = `historical-base:${symbol}:${config.interval}:${config.fetchOutputsize}`;
+        const staleKey = `historical-stale:${symbol}:${config.interval}:${config.fetchOutputsize}`;
+        const edgeCacheUrl = new URL(
+          `https://cache.stocklib.internal/${encodeURIComponent(baseKey)}`,
+        );
+        const edgeCache = await caches.open("stocklib-historical");
 
-        const cached = cacheGet<{
-          symbol: string;
-          range: string;
-          interval: string;
-          data: types.HistoricalCandle[];
-        }>(cacheKey);
+        const formatPayload = (candles: types.HistoricalCandle[]) => {
+          const sliced =
+            range === "1D" ? candles : candles.slice(-config.sliceCount);
 
-        if (cached) {
-          return json(cached, request);
-        }
-
-        try {
-          const data = await fetchTwelveData<{
-            values?: Array<{
-              datetime: string;
-              open: string;
-              high: string;
-              low: string;
-              close: string;
-              volume?: string;
-            }>;
-          }>(
-            {
-              symbol,
-              interval: config.interval,
-              outputsize: String(config.outputsize),
-              order: "asc",
-              timezone: "UTC",
-            },
-            env,
-          );
-
-          let rawValues = data.values ?? [];
-
-          // Keep only the most recent trading session for 1D
-          if (range === "1D" && rawValues.length > 0) {
-            const latestSessionDate = rawValues[
-              rawValues.length - 1
-            ].datetime.slice(0, 10);
-            rawValues = rawValues.filter((item) =>
-              item.datetime.startsWith(latestSessionDate),
-            );
-          }
-
-          const candles: types.HistoricalCandle[] = rawValues
-            .map((item) => {
-              const isoDatetime = item.datetime.includes(" ")
-                ? `${item.datetime.replace(" ", "T")}Z`
-                : item.datetime;
-
-              return {
-                timestamp: Math.floor(new Date(isoDatetime).getTime() / 1000),
-                open: Number(item.open),
-                high: Number(item.high),
-                low: Number(item.low),
-                close: Number(item.close),
-                volume: item.volume ? Number(item.volume) : null,
-              };
-            })
-            .filter(
-              (item) =>
-                Number.isFinite(item.timestamp) &&
-                Number.isFinite(item.open) &&
-                Number.isFinite(item.high) &&
-                Number.isFinite(item.low) &&
-                Number.isFinite(item.close),
-            );
-
-          const payload = {
+          return {
             symbol,
             range,
             interval: config.interval,
-            data: candles,
+            data: sliced,
           };
+        };
 
-          cacheSet(cacheKey, payload, config.ttlMs);
+        // 1. Check in-memory fresh cache
+        const memCached = cacheGet<types.HistoricalCandle[]>(baseKey);
+        if (memCached) {
+          return json(formatPayload(memCached), request);
+        }
 
-          return json(payload, request);
+        // 2. Check Cloudflare persistent edge cache
+        const edgeMatch = await edgeCache.match(edgeCacheUrl);
+        if (edgeMatch) {
+          const edgeCandles =
+            (await edgeMatch.json()) as types.HistoricalCandle[];
+          cacheSet(baseKey, edgeCandles, config.ttlSeconds * 1000);
+          cacheSet(staleKey, edgeCandles, 24 * 60 * 60 * 1000);
+          return json(formatPayload(edgeCandles), request);
+        }
+
+        try {
+          let fetchPromise = inFlightHistorical.get(baseKey);
+
+          if (!fetchPromise) {
+            fetchPromise = (async () => {
+              let parsed: types.HistoricalCandle[] = [];
+
+              try {
+                const data = await fetchTwelveData<{
+                  values?: Array<{
+                    datetime: string;
+                    open: string;
+                    high: string;
+                    low: string;
+                    close: string;
+                    volume?: string;
+                  }>;
+                }>(
+                  {
+                    symbol,
+                    interval: config.interval,
+                    outputsize: String(config.fetchOutputsize),
+                    order: "asc",
+                    timezone: "UTC",
+                  },
+                  env,
+                );
+
+                let rawValues = data.values ?? [];
+
+                if (range === "1D" && rawValues.length > 0) {
+                  const latestSessionDate = rawValues[
+                    rawValues.length - 1
+                  ].datetime.slice(0, 10);
+                  rawValues = rawValues.filter((item) =>
+                    item.datetime.startsWith(latestSessionDate),
+                  );
+                }
+
+                parsed = rawValues
+                  .map((item) => {
+                    const isoDatetime = item.datetime.includes(" ")
+                      ? `${item.datetime.replace(" ", "T")}Z`
+                      : item.datetime;
+
+                    return {
+                      timestamp: Math.floor(
+                        new Date(isoDatetime).getTime() / 1000,
+                      ),
+                      open: Number(item.open),
+                      high: Number(item.high),
+                      low: Number(item.low),
+                      close: Number(item.close),
+                      volume: item.volume ? Number(item.volume) : null,
+                    };
+                  })
+                  .filter(
+                    (item) =>
+                      Number.isFinite(item.timestamp) &&
+                      Number.isFinite(item.open) &&
+                      Number.isFinite(item.high) &&
+                      Number.isFinite(item.low) &&
+                      Number.isFinite(item.close),
+                  );
+              } catch {
+                // Automatic fallback to Yahoo Finance when Twelve Data is rate-limited or unavailable
+                parsed = await fetchYahooHistorical(
+                  symbol,
+                  range,
+                  config.interval,
+                );
+              }
+
+              cacheSet(baseKey, parsed, config.ttlSeconds * 1000);
+              cacheSet(staleKey, parsed, 24 * 60 * 60 * 1000);
+
+              await edgeCache.put(
+                edgeCacheUrl,
+                new Response(JSON.stringify(parsed), {
+                  headers: {
+                    "content-type": "application/json",
+                    "Cache-Control": `public, max-age=${config.ttlSeconds}`,
+                  },
+                }),
+              );
+
+              return parsed;
+            })().finally(() => {
+              inFlightHistorical.delete(baseKey);
+            });
+
+            inFlightHistorical.set(baseKey, fetchPromise);
+          }
+
+          const candles = await fetchPromise;
+          return json(formatPayload(candles), request);
         } catch (error) {
+          const staleCandles = cacheGet<types.HistoricalCandle[]>(staleKey);
+          if (staleCandles && staleCandles.length > 0) {
+            return json(formatPayload(staleCandles), request);
+          }
+
+          const message =
+            error instanceof Error ? error.message : "Unknown error";
+          const isRateLimit = message.includes("429");
+
           return json(
             {
-              error: "Failed to fetch historical data",
-              details: error instanceof Error ? error.message : "Unknown error",
+              error: isRateLimit
+                ? "Market data rate limit reached. Please wait a moment and try again."
+                : "Failed to fetch historical data",
+              details: message,
             },
             request,
-            { status: 500 },
+            { status: isRateLimit ? 429 : 500 },
           );
         }
       }
