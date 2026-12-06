@@ -92,6 +92,8 @@ type Props = {
 
 const RANGES: PortfolioRange[] = ["1D", "1M", "1Y"];
 const INITIAL_CAPITAL = 10_000;
+const NEWS_PAGE_SIZE = 5;
+const MAX_NEWS_ITEMS = 25;
 
 const SERIES_COLORS = [
   "#38bdf8",
@@ -244,6 +246,14 @@ export default function DashboardOverviewClient({ watchlists, prices }: Props) {
     items: [],
   });
 
+  const [newsPageState, setNewsPageState] = useState<{
+    requestKey: string;
+    page: number;
+  }>({
+    requestKey: "",
+    page: 1,
+  });
+
   const [hoveredState, setHoveredState] = useState<{
     requestKey: string;
     point: PortfolioPoint | null;
@@ -306,6 +316,28 @@ export default function DashboardOverviewClient({ watchlists, prices }: Props) {
     () => (newsState.requestKey === newsSymbolsKey ? newsState.items : []),
     [newsState, newsSymbolsKey],
   );
+
+  const totalNewsPages = Math.max(
+    1,
+    Math.ceil(newsItems.length / NEWS_PAGE_SIZE),
+  );
+  const currentNewsPage =
+    newsPageState.requestKey === newsSymbolsKey
+      ? Math.min(Math.max(1, newsPageState.page), totalNewsPages)
+      : 1;
+
+  const paginatedNewsItems = useMemo(() => {
+    const start = (currentNewsPage - 1) * NEWS_PAGE_SIZE;
+    return newsItems.slice(start, start + NEWS_PAGE_SIZE);
+  }, [newsItems, currentNewsPage]);
+
+  const setNewsPage = (page: number) => {
+    const clamped = Math.min(Math.max(1, page), totalNewsPages);
+    setNewsPageState({
+      requestKey: newsSymbolsKey,
+      page: clamped,
+    });
+  };
 
   const hoveredPoint =
     hoveredState.requestKey === seriesRequestKey ? hoveredState.point : null;
@@ -403,7 +435,7 @@ export default function DashboardOverviewClient({ watchlists, prices }: Props) {
                 url?: string;
               }>;
             };
-            return (data.news ?? []).slice(0, 4).map((item, idx) => ({
+            return (data.news ?? []).slice(0, 8).map((item, idx) => ({
               id: item.id ?? `${symbol}-${idx}`,
               symbol,
               headline: item.headline ?? "",
@@ -429,7 +461,7 @@ export default function DashboardOverviewClient({ watchlists, prices }: Props) {
             return true;
           })
           .sort((a, b) => (b.datetime ?? 0) - (a.datetime ?? 0))
-          .slice(0, 6);
+          .slice(0, MAX_NEWS_ITEMS);
 
         setNewsState({
           requestKey: newsSymbolsKey,
@@ -844,10 +876,9 @@ export default function DashboardOverviewClient({ watchlists, prices }: Props) {
 
               <span className="text-xs text-muted">
                 {hoveredPoint
-                  ? (range === "1D"
-                      ? dateTimeFormatter
-                      : dateFormatter
-                    ).format(new Date(hoveredPoint.timestamp * 1000))
+                  ? (range === "1D" ? dateTimeFormatter : dateFormatter).format(
+                      new Date(hoveredPoint.timestamp * 1000),
+                    )
                   : `over ${range}`}
               </span>
             </div>
@@ -986,8 +1017,8 @@ export default function DashboardOverviewClient({ watchlists, prices }: Props) {
           {!chartLoading && !chartError && activeItems.length === 0 && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
               <p className="text-sm text-muted">
-                This list has no symbols yet. Add tickers in Watchlist to plot
-                a simulated $10,000 portfolio.
+                This list has no symbols yet. Add tickers in Watchlist to plot a
+                simulated $10,000 portfolio.
               </p>
               <Link
                 href="/dashboard/watchlist"
@@ -1008,18 +1039,89 @@ export default function DashboardOverviewClient({ watchlists, prices }: Props) {
         >
           {newsLoading ? (
             <div className="space-y-4">
-              {[0, 1, 2].map((skeleton) => (
+              {Array.from({ length: NEWS_PAGE_SIZE }).map((_, skeleton) => (
                 <div
                   key={skeleton}
                   className="h-36 animate-pulse rounded-2xl border border-border bg-surface-2"
                 />
               ))}
             </div>
-          ) : newsItems.length > 0 ? (
+          ) : paginatedNewsItems.length > 0 ? (
             <div className="space-y-4">
-              {newsItems.map((article) => (
-                <NewsArticleCard key={article.id} article={article} />
-              ))}
+              <div className="space-y-4">
+                {paginatedNewsItems.map((article) => (
+                  <NewsArticleCard key={article.id} article={article} />
+                ))}
+              </div>
+
+              {totalNewsPages > 1 && (
+                <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs tabular-nums text-muted">
+                    Showing{" "}
+                    <span className="font-medium text-foreground">
+                      {(currentNewsPage - 1) * NEWS_PAGE_SIZE + 1}
+                    </span>
+                    –
+                    <span className="font-medium text-foreground">
+                      {Math.min(
+                        currentNewsPage * NEWS_PAGE_SIZE,
+                        newsItems.length,
+                      )}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-medium text-foreground">
+                      {newsItems.length}
+                    </span>{" "}
+                    articles
+                  </p>
+
+                  <div
+                    className="inline-flex items-center gap-1"
+                    role="navigation"
+                    aria-label="News pagination"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setNewsPage(currentNewsPage - 1)}
+                      disabled={currentNewsPage <= 1}
+                      className="h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-xs font-medium text-foreground transition hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+
+                    {Array.from(
+                      { length: totalNewsPages },
+                      (_, idx) => idx + 1,
+                    ).map((pageNum) => {
+                      const isActive = pageNum === currentNewsPage;
+                      return (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          onClick={() => setNewsPage(pageNum)}
+                          aria-current={isActive ? "page" : undefined}
+                          className={`h-8 min-w-8 rounded-lg px-2 text-xs font-semibold tabular-nums transition ${
+                            isActive
+                              ? "bg-primary text-primary-foreground shadow-sm"
+                              : "border border-border bg-surface-2 text-muted hover:text-foreground"
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => setNewsPage(currentNewsPage + 1)}
+                      disabled={currentNewsPage >= totalNewsPages}
+                      className="h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-xs font-medium text-foreground transition hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="rounded-xl border border-border bg-surface-2 px-4 py-6 text-center text-sm text-muted">
