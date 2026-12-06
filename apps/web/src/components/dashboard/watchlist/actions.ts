@@ -51,7 +51,7 @@ async function requireUser() {
 
 async function ensureFavoritesList(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string
+  userId: string,
 ): Promise<WatchlistRecord> {
   const { data: lists, error } = await supabase
     .from("watchlists")
@@ -66,7 +66,7 @@ async function ensureFavoritesList(
   const typedLists = (lists ?? []) as WatchlistRecord[];
 
   const existingFavorites = typedLists.find((list) =>
-    isFavoritesListName(list.name)
+    isFavoritesListName(list.name),
   );
 
   if (existingFavorites) {
@@ -98,24 +98,25 @@ async function ensureFavoritesList(
  */
 async function ensureSymbolCached(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  symbol: string
+  symbol: string,
 ) {
-  if (!isSupportedSymbol) {
-    throw new Error(`Symbol "${symbol}" is not supported.`)
+  if (!isSupportedSymbol(symbol)) {
+    throw new Error(`Symbol "${symbol}" is not supported.`);
   }
 
-  const [{ data: existingCompany }, { data: existingPrice }] = await Promise.all([
-    supabase
-      .from("companies")
-      .select("symbol")
-      .eq("symbol", symbol)
-      .maybeSingle(),
-    supabase
-      .from("price_cache")
-      .select("symbol, fetched_at")
-      .eq("symbol", symbol)
-      .maybeSingle(),
-  ]);
+  const [{ data: existingCompany }, { data: existingPrice }] =
+    await Promise.all([
+      supabase
+        .from("companies")
+        .select("symbol")
+        .eq("symbol", symbol)
+        .maybeSingle(),
+      supabase
+        .from("price_cache")
+        .select("symbol, fetched_at")
+        .eq("symbol", symbol)
+        .maybeSingle(),
+    ]);
 
   if (!existingCompany) {
     await refreshSymbols([symbol]);
@@ -127,7 +128,10 @@ async function ensureSymbolCached(
     try {
       await refreshSymbols([symbol]);
     } catch (err) {
-      console.warn(`[watchlist] non-blocking quote refresh failed for ${symbol}`, err);
+      console.warn(
+        `[watchlist] non-blocking quote refresh failed for ${symbol}`,
+        err,
+      );
     }
   }
 }
@@ -173,7 +177,7 @@ export async function getUserWatchlistsState(): Promise<{
   }>;
 
   const uniqueSymbols = Array.from(
-    new Set(rawItems.map((i) => normalizeSymbol(i.symbol)).filter(Boolean))
+    new Set(rawItems.map((i) => normalizeSymbol(i.symbol)).filter(Boolean)),
   );
 
   let companiesMap = new Map<
@@ -212,10 +216,12 @@ export async function getUserWatchlistsState(): Promise<{
 
     const cutoff = getStaleCutoffIso(STALE_MINUTES);
     const currentPrices = prices ?? [];
-    const staleSymbols = uniqueSymbols.filter((sym) => {
-      const row = currentPrices.find((p) => p.symbol === sym);
-      return !row?.fetched_at || row.fetched_at < cutoff;
-    });
+    const staleSymbols = uniqueSymbols
+      .filter((sym) => {
+        const row = currentPrices.find((p) => p.symbol === sym);
+        return !row?.fetched_at || row.fetched_at < cutoff;
+      })
+      .sort();
 
     let finalPrices = currentPrices;
     if (staleSymbols.length > 0) {
@@ -223,7 +229,9 @@ export async function getUserWatchlistsState(): Promise<{
         await refreshSymbols(staleSymbols);
         const { data: refreshedPrices } = await supabase
           .from("price_cache")
-          .select("symbol, last_price, change_amount, change_percent, fetched_at")
+          .select(
+            "symbol, last_price, change_amount, change_percent, fetched_at",
+          )
           .in("symbol", uniqueSymbols);
         finalPrices = refreshedPrices ?? currentPrices;
       } catch (err) {
@@ -232,11 +240,9 @@ export async function getUserWatchlistsState(): Promise<{
     }
 
     companiesMap = new Map(
-      (companies ?? []).map((c) => [normalizeSymbol(c.symbol), c])
+      (companies ?? []).map((c) => [normalizeSymbol(c.symbol), c]),
     );
-    pricesMap = new Map(
-      finalPrices.map((p) => [normalizeSymbol(p.symbol), p])
-    );
+    pricesMap = new Map(finalPrices.map((p) => [normalizeSymbol(p.symbol), p]));
   }
 
   const listNameMap = new Map(watchlists.map((w) => [w.id, w.name]));
@@ -274,8 +280,7 @@ export async function getUserWatchlistsState(): Promise<{
     items: itemsByList.get(wl.id) ?? [],
   }));
 
-  const favList =
-    watchlists.find((w) => isFavoritesListName(w.name)) ?? null;
+  const favList = watchlists.find((w) => isFavoritesListName(w.name)) ?? null;
 
   return {
     watchlists: enrichedLists,
@@ -284,7 +289,7 @@ export async function getUserWatchlistsState(): Promise<{
 }
 
 export async function toggleFavoriteSymbol(
-  rawSymbol: string
+  rawSymbol: string,
 ): Promise<MutationResult<{ favorited: boolean; watchlist: WatchlistRecord }>> {
   try {
     const symbol = normalizeSymbol(rawSymbol);
@@ -348,14 +353,15 @@ export async function toggleFavoriteSymbol(
   } catch (err) {
     return {
       ok: false,
-      message: err instanceof Error ? err.message : "Failed to update favorite.",
+      message:
+        err instanceof Error ? err.message : "Failed to update favorite.",
     };
   }
 }
 
 export async function toggleSymbolInWatchlist(
   watchlistId: string,
-  rawSymbol: string
+  rawSymbol: string,
 ): Promise<MutationResult<{ added: boolean }>> {
   try {
     const symbol = normalizeSymbol(rawSymbol);
@@ -448,7 +454,7 @@ export async function toggleSymbolInWatchlist(
 
 export async function createWatchlist(
   rawName: string,
-  options?: { initialSymbol?: string; setAsDefault?: boolean }
+  options?: { initialSymbol?: string; setAsDefault?: boolean },
 ): Promise<MutationResult<WatchlistWithItems>> {
   try {
     const name = rawName.trim();
@@ -478,7 +484,7 @@ export async function createWatchlist(
     }
 
     const duplicate = (existingLists ?? []).some(
-      (l) => l.name.trim().toLowerCase() === name.toLowerCase()
+      (l) => l.name.trim().toLowerCase() === name.toLowerCase(),
     );
 
     if (duplicate) {
@@ -571,7 +577,7 @@ export async function createWatchlist(
 
 export async function renameWatchlist(
   watchlistId: string,
-  rawName: string
+  rawName: string,
 ): Promise<MutationResult> {
   try {
     const name = rawName.trim();
@@ -631,7 +637,7 @@ export async function renameWatchlist(
 }
 
 export async function setDefaultWatchlist(
-  watchlistId: string
+  watchlistId: string,
 ): Promise<MutationResult> {
   try {
     const { supabase, user } = await requireUser();
@@ -665,7 +671,7 @@ export async function setDefaultWatchlist(
 }
 
 export async function deleteWatchlist(
-  watchlistId: string
+  watchlistId: string,
 ): Promise<MutationResult> {
   try {
     const { supabase, user } = await requireUser();
