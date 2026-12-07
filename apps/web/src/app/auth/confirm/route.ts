@@ -26,5 +26,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  redirect("/auth/sign-in?error=Could-not-confirm-email");
+  redirect("/auth/sign-in?error=confirm-failed");
 }
