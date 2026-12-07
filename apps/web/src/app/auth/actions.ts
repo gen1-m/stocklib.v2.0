@@ -1,9 +1,9 @@
 "use server";
 
-import { encodedRedirect } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { mapAuthErrorToCode } from "@/lib/utils";
 
 async function getAppOrigin(): Promise<string> {
   const headersList = await headers();
@@ -34,14 +34,10 @@ export async function signUp(formData: FormData) {
   });
 
   if (error) {
-    return encodedRedirect("error", "/auth/sign-up", error.message);
+    redirect(`/auth/sign-up?error=${mapAuthErrorToCode(error.message)}`);
   }
 
-  return encodedRedirect(
-    "success",
-    "/auth/sign-in",
-    "Check-your-email-to-confirm-your-account."
-  );
+  redirect("/auth/sign-in?status=check-email");
 }
 
 export async function signIn(formData: FormData) {
@@ -55,9 +51,8 @@ export async function signIn(formData: FormData) {
   });
 
   if (error) {
-    return encodedRedirect("error", "/auth/sign-in", error.message);
+    redirect(`/auth/sign-in?error=${mapAuthErrorToCode(error.message)}`);
   }
-
   redirect("/dashboard");
 }
 
