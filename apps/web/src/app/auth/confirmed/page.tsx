@@ -10,7 +10,7 @@ export default async function EmailConfirmedPage() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/auth/sign-in?success=Email%20confirmed.%20Please%20sign%20in.");
+    redirect("/auth/sign-in?status=email-confirmed");
   }
 
   const username =
