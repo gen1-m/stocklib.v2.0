@@ -1,6 +1,7 @@
 // apps/web/src/app/auth/sign-up/page.tsx
 import Link from "next/link";
 import { signUp } from "../actions";
+import { AuthSubmitButton } from "../auth-ui";
 
 type SearchParams = Promise<{
   error?: string;
@@ -26,9 +27,12 @@ export default async function SignUpPage({
                 <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted">
                   Create account
                 </p>
-                <h1 className="text-3xl font-semibold tracking-tight">Sign up</h1>
+                <h1 className="text-3xl font-semibold tracking-tight">
+                  Sign up
+                </h1>
                 <p className="text-sm text-muted">
-                  Create your account to start building your watchlist and dashboard.
+                  Create your account to start building your watchlist and
+                  dashboard.
                 </p>
               </div>
 
@@ -46,7 +50,10 @@ export default async function SignUpPage({
 
               <form action={signUp} className="space-y-4">
                 <div className="space-y-2">
-                  <label htmlFor="email" className="text-sm font-medium text-foreground">
+                  <label
+                    htmlFor="email"
+                    className="text-sm font-medium text-foreground"
+                  >
                     Email
                   </label>
                   <input
@@ -60,7 +67,10 @@ export default async function SignUpPage({
                 </div>
 
                 <div className="space-y-2">
-                  <label htmlFor="password" className="text-sm font-medium text-foreground">
+                  <label
+                    htmlFor="password"
+                    className="text-sm font-medium text-foreground"
+                  >
                     Password
                   </label>
                   <input
@@ -73,16 +83,17 @@ export default async function SignUpPage({
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  className="w-full rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-                >
-                  Create account
-                </button>
+                <AuthSubmitButton
+                  idleText="Sign in"
+                  pendingText="Signing in..."
+                />
               </form>
 
               <div className="mt-6 flex items-center justify-between gap-4 text-sm">
-                <Link href="/" className="text-muted transition hover:text-foreground">
+                <Link
+                  href="/"
+                  className="text-muted transition hover:text-foreground"
+                >
                   Back to landing page
                 </Link>
 
@@ -105,15 +116,15 @@ export default async function SignUpPage({
                 Join and build your own market workspace.
               </h2>
               <p className="max-w-md text-base text-muted">
-                After signup, check your inbox and confirm your email to activate your
-                account and enter the dashboard.
+                After signup, check your inbox and confirm your email to
+                activate your account and enter the dashboard.
               </p>
             </div>
 
             <div className="rounded-2xl border border-border bg-background p-5">
               <p className="text-sm text-muted">
-                New accounts can be created directly from this page. You do not need to
-                add users manually in Supabase for normal signup.
+                New accounts can be created directly from this page. You do not
+                need to add users manually in Supabase for normal signup.
               </p>
             </div>
           </section>
