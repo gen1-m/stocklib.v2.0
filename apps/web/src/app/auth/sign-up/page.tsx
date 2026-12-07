@@ -3,9 +3,25 @@ import Link from "next/link";
 import { signUp } from "../actions";
 import { AuthSubmitButton } from "../auth-ui";
 
+const ERROR_MESSAGES: Record<string, string> = {
+  "invalid-credentials": "Invalid email or password.",
+  "email-not-confirmed": "Please confirm your email before signing in.",
+  "user-exists": "An account with this email already exists.",
+  "weak-password": "Password does not meet security requirements.",
+  "rate-limited": "Too many attempts. Please wait a moment and try again.",
+  "confirm-failed": "Could not confirm email. The link may have expired.",
+  "auth-failed": "Authentication failed. Please try again.",
+};
+
+const STATUS_MESSAGES: Record<string, string> = {
+  "check-email": "Check your email to confirm your account.",
+  "email-confirmed": "Email confirmed. Please sign in.",
+};
+
 type SearchParams = Promise<{
   error?: string;
   success?: string;
+  status?: string;
 }>;
 
 export default async function SignUpPage({
@@ -14,8 +30,13 @@ export default async function SignUpPage({
   searchParams: SearchParams;
 }) {
   const params = await searchParams;
-  const error = params?.error;
-  const success = params?.success;
+  
+  const error = params?.error
+    ? (ERROR_MESSAGES[params.error] ?? ERROR_MESSAGES["auth-failed"])
+    : undefined;
+
+  const success =
+    (params?.status && STATUS_MESSAGES[params.status]) ?? params?.success;
 
   return (
     <main className="min-h-screen bg-background text-foreground">
