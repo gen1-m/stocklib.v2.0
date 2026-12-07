@@ -221,19 +221,20 @@ export function Topbar({ user }: TopbarProps) {
     if (isSigningOut) return;
     try {
       setIsSigningOut(true);
-      setMenuOpen(false);
 
       const supabase = createClient();
       const { error } = await supabase.auth.signOut();
 
       if (error) {
         console.error("[auth] sign out failed", error);
+        setIsSigningOut(false);
         return;
       }
 
+      setMenuOpen(false);
       router.push("/auth/sign-in");
       router.refresh();
-    } finally {
+    } catch {
       setIsSigningOut(false);
     }
   }
