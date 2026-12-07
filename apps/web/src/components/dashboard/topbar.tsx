@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { NavLinks } from "./nav-links";
@@ -42,6 +42,22 @@ type TopbarProps = {
   user: DashboardUser;
 };
 
+function getPageTitle(pathname: string): string {
+  if (pathname === "/dashboard") return "Overview";
+  if (pathname.startsWith("/dashboard/watchlist")) return "Watchlist";
+  if (pathname.startsWith("/dashboard/settings")) return "Settings";
+  if (pathname.startsWith("/dashboard/tracking/")) {
+    const symbol = decodeURIComponent(
+      pathname.replace("/dashboard/tracking/", "").split("/")[0] ?? "",
+    ).toUpperCase();
+    return symbol ? `Tracking · ${symbol}` : "Tracking";
+  }
+  if (pathname.startsWith("/dashboard/tracking")) return "Tracking";
+
+  const lastSegment = pathname.split("/").filter(Boolean).pop() ?? "Overview";
+  return lastSegment.charAt(0).toUpperCase() + lastSegment.slice(1);
+}
+
 export function Topbar({ user }: TopbarProps) {
   const router = useRouter();
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
@@ -61,6 +77,9 @@ export function Topbar({ user }: TopbarProps) {
   const trimmedQuery = query.trim();
   const hasQuery = trimmedQuery.length > 0;
   const showDropdown = isFocused && hasQuery;
+
+  const pathname = usePathname();
+  const pageTitle = getPageTitle(pathname);
 
   // Sync live profile/avatar updates from Supabase Auth state
   useEffect(() => {
@@ -277,7 +296,7 @@ export function Topbar({ user }: TopbarProps) {
                 Dashboard
               </p>
               <h2 className="mt-0.5 text-lg font-semibold tracking-tight sm:mt-1 sm:text-xl">
-                Overview
+                {pageTitle}
               </h2>
             </div>
           </div>
