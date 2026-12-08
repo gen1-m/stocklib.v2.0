@@ -1,9 +1,9 @@
 "use server";
 
+import { mapAuthErrorToCode } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { mapAuthErrorToCode } from "@/lib/utils";
 
 async function getAppOrigin(): Promise<string> {
   const headersList = await headers();
@@ -19,9 +19,53 @@ async function getAppOrigin(): Promise<string> {
   return process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 }
 
+function isAtLeast18(dobString: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dobString);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dob = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    dob.getUTCFullYear() !== year ||
+    dob.getUTCMonth() !== month - 1 ||
+    dob.getUTCDate() !== day
+  ) {
+    return false;
+  }
+
+  const now = new Date();
+  let age = now.getUTCFullYear() - year;
+  const monthDiff = now.getUTCMonth() + 1 - month;
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < day)) {
+    age--;
+  }
+
+  return age >= 18 && age <= 120;
+}
+
 export async function signUp(formData: FormData) {
+  const firstName = String(formData.get("firstName") ?? "").trim();
+  const lastName = String(formData.get("lastName") ?? "").trim();
+  const dateOfBirth = String(formData.get("dateOfBirth") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+
+  if (!firstName || !lastName || !email) {
+    redirect("/auth/sign-up?error=missing-fields");
+  }
+
+  if (password.length < 8) {
+    redirect("/auth/sign-up?error=weak-password");
+  }
+
+  if (!isAtLeast18(dateOfBirth)) {
+    redirect("/auth/sign-up?error=underage");
+  }
+
+  const displayName = `${firstName} ${lastName}`.slice(0, 32);
   const supabase = await createClient();
   const origin = await getAppOrigin();
 
@@ -30,6 +74,12 @@ export async function signUp(formData: FormData) {
     password,
     options: {
       emailRedirectTo: `${origin}/auth/confirm`,
+      data: {
+        first_name: firstName,
+        last_name: lastName,
+        display_name: displayName,
+        date_of_birth: dateOfBirth,
+      },
     },
   });
 
@@ -53,6 +103,7 @@ export async function signIn(formData: FormData) {
   if (error) {
     redirect(`/auth/sign-in?error=${mapAuthErrorToCode(error.message)}`);
   }
+
   redirect("/dashboard");
 }
 
