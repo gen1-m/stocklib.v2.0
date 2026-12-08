@@ -105,8 +105,8 @@ export default async function SignUpPage({
                 </div>
 
                 <AuthSubmitButton
-                  idleText="Sign in"
-                  pendingText="Signing in..."
+                  idleText="Sign up"
+                  pendingText="Signing up..."
                 />
               </form>
 
