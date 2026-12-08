@@ -15,7 +15,7 @@ export default async function SettingsPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, avatar_url")
+    .select("display_name, avatar_url, first_name, last_name, date_of_birth")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -45,6 +45,25 @@ export default async function SettingsPage() {
       ? profile.avatar_url
       : metaAvatarUrl;
 
+  const firstName =
+    (typeof profile?.first_name === "string" && profile.first_name.trim()) ||
+    (typeof user.user_metadata?.first_name === "string" &&
+      user.user_metadata.first_name.trim()) ||
+    "";
+
+  const lastName =
+    (typeof profile?.last_name === "string" && profile.last_name.trim()) ||
+    (typeof user.user_metadata?.last_name === "string" &&
+      user.user_metadata.last_name.trim()) ||
+    "";
+
+  const dateOfBirth =
+    (typeof profile?.date_of_birth === "string" &&
+      profile.date_of_birth.trim()) ||
+    (typeof user.user_metadata?.date_of_birth === "string" &&
+      user.user_metadata.date_of_birth.trim()) ||
+    "";
+
   return (
     <div className="space-y-6">
       <div>
@@ -56,6 +75,9 @@ export default async function SettingsPage() {
 
       <SettingsForm
         email={user.email ?? ""}
+        firstName={firstName}
+        lastName={lastName}
+        dateOfBirth={dateOfBirth}
         initialDisplayName={initialDisplayName}
         initialAvatarUrl={initialAvatarUrl}
       />
