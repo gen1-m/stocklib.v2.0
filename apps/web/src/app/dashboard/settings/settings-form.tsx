@@ -12,6 +12,9 @@ import {
 
 type SettingsFormProps = {
   email: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
   initialDisplayName: string;
   initialAvatarUrl: string | null;
 };
@@ -33,6 +36,9 @@ function FeedbackBanner({ status }: { status: ActionResult | null }) {
 
 export function SettingsForm({
   email,
+  firstName,
+  lastName,
+  dateOfBirth,
   initialDisplayName,
   initialAvatarUrl,
 }: SettingsFormProps) {
@@ -53,7 +59,9 @@ export function SettingsForm({
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPasswords, setShowPasswords] = useState(false);
-  const [passwordStatus, setPasswordStatus] = useState<ActionResult | null>(null);
+  const [passwordStatus, setPasswordStatus] = useState<ActionResult | null>(
+    null,
+  );
   const [isPasswordPending, startPasswordTransition] = useTransition();
 
   const initials = (displayName.trim() || email || "U")
@@ -114,7 +122,7 @@ export function SettingsForm({
       const result = await updatePassword(
         currentPassword,
         newPassword,
-        confirmPassword
+        confirmPassword,
       );
       setPasswordStatus(result);
       if (result.ok) {
@@ -190,27 +198,90 @@ export function SettingsForm({
         </div>
       </SectionCard>
 
-      {/* 2. Username (displayName) */}
+      {/* 2. Account details */}
       <SectionCard
         title="Account details"
-        description="Manage your display username and view your sign-in email."
+        description="Manage your display username and view your registered account details."
       >
         <form onSubmit={handleDisplayNameSubmit} className="max-w-md space-y-4">
-          <div>
-            <label
-              htmlFor="account-email"
-              className="block text-xs font-medium text-muted"
-            >
-              Email address
-            </label>
-            <input
-              id="account-email"
-              type="email"
-              value={email}
-              disabled
-              className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-border bg-surface-2/60 px-3.5 py-2 text-sm text-muted"
-            />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="account-first-name"
+                className="block text-xs font-medium text-muted"
+              >
+                First name
+              </label>
+              <input
+                id="account-first-name"
+                type="text"
+                value={firstName || "—"}
+                disabled
+                className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-border bg-surface-2/60 px-3.5 py-2 text-sm text-muted"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="account-last-name"
+                className="block text-xs font-medium text-muted"
+              >
+                Last name
+              </label>
+              <input
+                id="account-last-name"
+                type="text"
+                value={lastName || "—"}
+                disabled
+                className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-border bg-surface-2/60 px-3.5 py-2 text-sm text-muted"
+              />
+            </div>
           </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="account-dob"
+                className="block text-xs font-medium text-muted"
+              >
+                Date of birth
+              </label>
+              <input
+                id="account-dob"
+                type="text"
+                value={dateOfBirth || "—"}
+                disabled
+                className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-border bg-surface-2/60 px-3.5 py-2 text-sm text-muted"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="account-email"
+                className="block text-xs font-medium text-muted"
+              >
+                Email address
+              </label>
+              <input
+                id="account-email"
+                type="email"
+                value={email}
+                disabled
+                className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-border bg-surface-2/60 px-3.5 py-2 text-sm text-muted"
+              />
+            </div>
+          </div>
+
+          <p className="text-xs text-muted">
+            Need to correct your name or date of birth? Contact{" "}
+            <a
+              href="mailto:support@emamaj.dev"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              support@emamaj.dev
+            </a>
+            .
+          </p>
 
           <div>
             <label
