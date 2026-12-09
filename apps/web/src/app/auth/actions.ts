@@ -5,6 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+const MIN_AGE = 18;
+const MAX_AGE_YEARS = 126; // 2026 - 126 = 1900; increments by +1 each calendar year
+
 async function getAppOrigin(): Promise<string> {
   const headersList = await headers();
   const origin = headersList.get("origin");
@@ -19,9 +22,12 @@ async function getAppOrigin(): Promise<string> {
   return process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 }
 
-function isAtLeast18(dobString: string): boolean {
+
+function validateDateOfBirth(
+  dobString: string
+): "valid" | "invalid-dob" | "underage" {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dobString);
-  if (!match) return false;
+  if (!match) return "invalid-dob";
 
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -33,17 +39,26 @@ function isAtLeast18(dobString: string): boolean {
     dob.getUTCMonth() !== month - 1 ||
     dob.getUTCDate() !== day
   ) {
-    return false;
+    return "invalid-dob";
   }
 
   const now = new Date();
+  const minYear = now.getUTCFullYear() - MAX_AGE_YEARS;
+  if (year < minYear) {
+    return "invalid-dob";
+  }
+
   let age = now.getUTCFullYear() - year;
   const monthDiff = now.getUTCMonth() + 1 - month;
   if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < day)) {
     age--;
   }
 
-  return age >= 18 && age <= 120;
+  if (age < MIN_AGE) {
+    return "underage";
+  }
+
+  return "valid";
 }
 
 export async function signUp(formData: FormData) {
@@ -61,8 +76,9 @@ export async function signUp(formData: FormData) {
     redirect("/auth/sign-up?error=weak-password");
   }
 
-  if (!isAtLeast18(dateOfBirth)) {
-    redirect("/auth/sign-up?error=underage");
+  const dobStatus = validateDateOfBirth(dateOfBirth);
+  if (dobStatus !== "valid") {
+    redirect(`/auth/sign-up?error=${dobStatus}`);
   }
 
   const displayName = `${firstName} ${lastName}`.slice(0, 32);
