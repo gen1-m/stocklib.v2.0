@@ -6,19 +6,31 @@ type SearchParams = Promise<{
   error?: string;
 }>;
 
+const MIN_AGE = 18;
+const MAX_AGE_YEARS = 126; // 2026 - 126 = 1900; increments by +1 each calendar year
+
 const ERROR_MESSAGES: Record<string, string> = {
   "missing-fields": "Please fill in all required fields.",
   underage: "You must be at least 18 years old to create an account.",
+  "invalid-dob": "Please enter a valid date of birth.",
   "user-exists": "An account with this email already exists.",
   "weak-password": "Password must be at least 8 characters long.",
   "rate-limited": "Too many attempts. Please wait a moment and try again.",
   "auth-failed": "Could not create account. Please try again.",
 };
 
-function getMaxDobDate(): string {
-  const date = new Date();
-  date.setFullYear(date.getFullYear() - 18);
-  return date.toISOString().split("T")[0];
+function getDobBounds(): { minDob: string; maxDob: string } {
+  const now = new Date();
+  const currentYear = now.getUTCFullYear();
+
+  const minDob = `${currentYear - MAX_AGE_YEARS}-01-01`;
+
+  const maxDate = new Date(
+    Date.UTC(currentYear - MIN_AGE, now.getUTCMonth(), now.getUTCDate())
+  );
+  const maxDob = maxDate.toISOString().split("T")[0];
+
+  return { minDob, maxDob };
 }
 
 export default async function SignUpPage({
@@ -30,7 +42,7 @@ export default async function SignUpPage({
   const error = params?.error
     ? (ERROR_MESSAGES[params.error] ?? ERROR_MESSAGES["auth-failed"])
     : undefined;
-  const maxDob = getMaxDobDate();
+  const { minDob, maxDob } = getDobBounds();
 
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -107,6 +119,7 @@ export default async function SignUpPage({
                     name="dateOfBirth"
                     type="date"
                     autoComplete="bday"
+                    min={minDob}
                     max={maxDob}
                     required
                     className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-foreground outline-none transition focus:border-primary"
